@@ -403,6 +403,7 @@
   const machine = {
     capsule: $("capsule"),
     hammer: $("hammer"),
+    guide: document.querySelector("#capsule .slug-guide"),
     mirror: $("mirror"),
     scrollEl: $("editor-scroll"),
     stage: $("stage"),
@@ -432,64 +433,117 @@
       return editorPlainText().length;
     },
     /* character index of the caret in concatenated text-node terms */
-    caretAbs() {
-      const sel = window.getSelection();
-      if (!sel || !sel.rangeCount) return editor.el.textContent.length;
-      const range = sel.getRangeAt(0);
-      const c = range.startContainer;
-      if (c.nodeType === Node.TEXT_NODE && editor.el.contains(c)) {
-        let abs = range.startOffset;
-        const nodes = this.textNodes(editor.el);
-        for (const n of nodes) {
-          if (n === c) break;
-          abs += n.nodeValue.length;
-        }
-        return abs;
+    /* Block-aware caret coordinates. The editor is a list of top-level
+       blocks (a bare text node, then <p>s). Concatenated text indices
+       cannot tell "end of previous line" from "start of the next empty
+       line" — which stranded the capsule after Enter. Segmented
+       coordinates (block text + one separator) are unambiguous, the
+       same way Snailmate's textarea '\n' indices are. */
+    topChildOf(node) {
+      let n = node;
+      while (n && n.parentElement !== editor.el) n = n.parentElement;
+      return n;
+    },
+    segStart(index) {
+      let abs = 0;
+      const kids = editor.el.childNodes;
+      for (let i = 0; i < index && i < kids.length; i++) abs += (kids[i].textContent || "").length + 1;
+      return abs;
+    },
+    localOffsetWithin(child, anchor, offset) {
+      if (child.nodeType === 3) return anchor === child ? offset : 0;
+      const walker = document.createTreeWalker(child, NodeFilter.SHOW_TEXT);
+      let acc = 0, n;
+      while ((n = walker.nextNode())) {
+        if (n === anchor) return acc + offset;
+        acc += n.nodeValue.length;
       }
-      if (c === editor.el || editor.el.contains(c)) {
+      if (anchor === child) {
+        // caret between the child's inline elements: probe within the block
         try {
           const probe = document.createRange();
-          probe.setStart(editor.el, 0);
-          probe.setEnd(c, range.startOffset);
+          probe.setStart(child, 0);
+          probe.setEnd(anchor, offset);
           return probe.toString().length;
-        } catch { return editor.el.textContent.length; }
+        } catch { return 0; }
       }
-      /* caret lives elsewhere (a button, the history list): park at the end */
-      return editor.el.textContent.length;
+      return (child.textContent || "").length;
+    },
+    caretSegment() {
+      const sel = window.getSelection();
+      const total = editor.el.textContent.length;
+      if (!sel || !sel.rangeCount) return { index: editor.el.childNodes.length - 1, local: total, abs: total + Math.max(0, editor.el.childNodes.length - 1) };
+      const range = sel.getRangeAt(0);
+      const c = range.startContainer;
+      if (c === editor.el) {
+        const index = Math.min(range.startOffset, editor.el.childNodes.length);
+        return { index, local: 0, abs: this.segStart(index) };
+      }
+      if (!editor.el.contains(c)) {
+        const last = editor.el.childNodes.length - 1;
+        return { index: last, local: (editor.el.childNodes[last]?.textContent || "").length, abs: this.segStart(last) + (editor.el.childNodes[last]?.textContent || "").length };
+      }
+      const child = this.topChildOf(c);
+      const index = Array.prototype.indexOf.call(editor.el.childNodes, child);
+      const local = this.localOffsetWithin(child, c, range.startOffset);
+      return { index, local, abs: this.segStart(index) + local };
+    },
+    caretAbs() {
+      return this.caretSegment().abs;
     },
     charBeforeCaret(abs) {
-      let acc = 0;
-      for (const n of this.textNodes(editor.el)) {
-        if (abs - 1 >= acc && abs - 1 < acc + n.nodeValue.length) return n.nodeValue[abs - 1 - acc] || "";
-        acc += n.nodeValue.length;
+      const kids = editor.el.childNodes;
+      let start = 0;
+      for (let i = 0; i < kids.length; i++) {
+        const text = kids[i].textContent || "";
+        if (abs - 1 >= start && abs - 1 < start + text.length) return text[abs - 1 - start] || "";
+        if (abs - 1 === start + text.length && i < kids.length - 1) return "\n";
+        start += text.length + 1;
       }
       return "";
     },
-    /* insert a zero-width span at absolute index in the mirror; report its box */
+    /* insert a zero-width span at a segmented position in the mirror */
     mirrorMeasure(abs) {
       const mirror = this.mirror;
       const span = document.createElement("span");
       span.className = "mirror-caret";
       span.textContent = "\u200b";
-      const nodes = this.textNodes(mirror);
-      if (!nodes.length) { mirror.appendChild(span); }
-      else {
-        let acc = 0, placed = false;
-        for (const node of nodes) {
-          const len = node.nodeValue.length;
-          if (abs <= acc + len) {
-            const off = Math.min(len, Math.max(0, abs - acc));
-            if (off === 0) node.parentNode.insertBefore(span, node);
-            else if (off >= len) node.parentNode.insertBefore(span, node.nextSibling);
-            else { const right = node.splitText(off); node.parentNode.insertBefore(span, right); }
-            placed = true;
-            break;
-          }
-          acc += len;
+      const kids = mirror.childNodes;
+      if (!kids.length) { mirror.appendChild(span); return { x: span.offsetLeft, y: span.offsetTop }; }
+      let start = 0;
+      for (let i = 0; i < kids.length; i++) {
+        const seg = kids[i];
+        const len = (seg.textContent || "").length;
+        if (abs <= start + len || i === kids.length - 1) {
+          const local = Math.min(len, Math.max(0, abs - start));
+          this.insertSpanInSegment(seg, local, span);
+          return { x: span.offsetLeft, y: span.offsetTop };
         }
-        if (!placed) nodes[nodes.length - 1].parentNode.insertBefore(span, nodes[nodes.length - 1].nextSibling);
+        start += len + 1;
       }
       return { x: span.offsetLeft, y: span.offsetTop };
+    },
+    insertSpanInSegment(seg, local, span) {
+      if (seg.nodeType === 3) {
+        if (local <= 0) seg.parentNode.insertBefore(span, seg);
+        else if (local >= seg.nodeValue.length) seg.parentNode.insertBefore(span, seg.nextSibling);
+        else { const right = seg.splitText(local); seg.parentNode.insertBefore(span, right); }
+        return;
+      }
+      const walker = document.createTreeWalker(seg, NodeFilter.SHOW_TEXT);
+      let acc = 0, n;
+      while ((n = walker.nextNode())) {
+        const len = n.nodeValue.length;
+        if (local <= acc + len) {
+          const off = local - acc;
+          if (off <= 0) n.parentNode.insertBefore(span, n);
+          else if (off >= len) n.parentNode.insertBefore(span, n.nextSibling);
+          else { const right = n.splitText(off); n.parentNode.insertBefore(span, right); }
+          return;
+        }
+        acc += len;
+      }
+      seg.appendChild(span); /* empty block: the span itself gives it a line */
     },
     schedule() {
       if (this.raf) return;
@@ -504,14 +558,25 @@
       mirror.style.width = `${editor.el.clientWidth}px`;
       mirror.style.direction = getComputedStyle(editor.el).direction;
       const abs = this.caretAbs();
+      if (abs !== this._lastAbs) { this._lastAbs = abs; this._caretMovedAt = Date.now(); }
       const { x, y } = this.mirrorMeasure(abs);
       const capW = capsule.offsetWidth || 92;
       const dx = -wrap.offsetLeft;
       const maxX = Math.max(6, wrap.clientWidth - capW - 6);
       const tx = Math.min(maxX, Math.max(6, x + dx - capW / 2));
-      if (!this.capWarm) capsule.style.transition = "none";
+      this.aimHammer(x + dx, tx + capW / 2);
+      /* pointer jumps snap (the eye is already there); typing and the
+         carriage return glide on the spring */
+      const dist = this._lastTx == null ? 0 : Math.abs(tx - this._lastTx);
+      const snap = !this.capWarm || (this._pointerJump && dist > 90 && !this._returnGlide);
+      if (snap) capsule.style.transition = "none";
       capsule.style.transform = `translate3d(${Math.round(tx)}px, -14px, 0)`;
-      if (!this.capWarm) { void capsule.offsetWidth; capsule.style.transition = ""; this.capWarm = true; }
+      if (snap) { void capsule.offsetWidth; capsule.style.transition = ""; }
+      this.capWarm = true;
+      this._lastTx = tx;
+      this._pointerJump = false;
+      this._returnGlide = false;
+      document.body.classList.add("machine-live");
       /* margin bell: once per line, near the right edge (Snailmate);
          the middle lamp glows in the zone and flashes as it rings */
       const inMargin = x >= editor.el.clientWidth - 110;
@@ -542,10 +607,17 @@
       const from = el.scrollTop;
       if (prefersReducedMotion()) { el.scrollTop = target; return; }
       const t0 = performance.now(), dur = 210;
+      let lastTick = Math.floor(el.scrollTop / this.leading());
       const step = (now) => {
         const p = Math.min(1, (now - t0) / dur);
         const e = 1 - Math.pow(1 - p, 3);
         el.scrollTop = from + (target - from) * e;
+        /* paper-feed ratchet: a soft tick as each line rolls through */
+        const line = Math.floor(el.scrollTop / this.leading());
+        if (line !== lastTick) {
+          lastTick = line;
+          if (window.Sound && Sound.isEnabled()) Sound.play("tick");
+        }
         if (p < 1) this.scrollAnim = requestAnimationFrame(step);
       };
       this.scrollAnim = requestAnimationFrame(step);
@@ -553,9 +625,47 @@
     hammerStrike() {
       const h = this.hammer;
       if (!h) return;
-      h.classList.remove("hit");
+      h.classList.remove("hit", "windup");
       void h.offsetWidth;
       h.classList.add("hit");
+      /* the ribbon inches along with every strike */
+      this._ribbonStep = (this._ribbonStep || 0) + 1;
+      const ribbon = this.capsule && this.capsule.querySelector(".ribbon-window");
+      if (ribbon) ribbon.style.transform = `translateX(${((this._ribbonStep % 5) - 2) * 1.6}px)`;
+      /* slug guide steadies while the machine is working */
+      this.capsule.classList.add("typing");
+      clearTimeout(this._typingTimer);
+      this._typingTimer = setTimeout(() => this.capsule.classList.remove("typing"), 900);
+    },
+    /* keydown anticipation: the typebar swings back before it lands */
+    hammerWindup() {
+      const h = this.hammer;
+      if (!h || prefersReducedMotion()) return;
+      h.classList.remove("windup", "hit");
+      void h.offsetWidth;
+      h.classList.add("windup");
+    },
+    /* keep the slug stem exactly on the caret column even when the
+       capsule body clamps at the rail ends */
+    aimHammer(desiredCx, actualCx) {
+      const shift = Math.min(24, Math.max(-24, desiredCx - actualCx));
+      if (this.hammer) this.hammer.style.marginLeft = `${-2.5 + shift}px`;
+      if (this.guide) this.guide.style.marginLeft = `${shift}px`;
+    },
+    /* pointer hover: the carriage leans toward where you'd click next,
+       then settles back to the caret. Mouse only, only while focused,
+       never while typing or dragging. */
+    hoverTo(contentX) {
+      const wrap = this.railWrap, capsule = this.capsule;
+      if (!wrap || !capsule) return;
+      if (document.activeElement !== editor.el) return;
+      if (Date.now() - (this._caretMovedAt || 0) < 900) return;
+      const capW = capsule.offsetWidth || 92;
+      const dx = -wrap.offsetLeft;
+      const maxX = Math.max(6, wrap.clientWidth - capW - 6);
+      const tx = Math.min(maxX, Math.max(6, contentX + dx - capW / 2));
+      this.aimHammer(contentX + dx, tx + capW / 2);
+      capsule.style.transform = `translate3d(${Math.round(tx)}px, -14px, 0)`;
     },
     /* indicator lamps: dot 1 save state, dot 2 margin, dot 3 sound */
     setSaveLight(state) {
@@ -828,14 +938,42 @@
       caretAbs = probe.toString().length;
     }
 
+    /* never strike across a paragraph boundary: at a block start the
+       backspace falls through to the normal edit (merges the line).
+       Blocks are top-level block elements; bare inline content directly
+       under the editor forms one implicit block. */
+    const segList = [];
+    {
+      let total = 0, inlineSeg = null;
+      const kids = editor.el.childNodes;
+      for (let i = 0; i < kids.length; i++) {
+        const child = kids[i];
+        const isBlock = child.nodeType === 1 && /^(P|DIV|LI|UL|OL|H[1-6]|BLOCKQUOTE|PRE)$/.test(child.tagName);
+        const len = (child.textContent || "").length;
+        if (isBlock) { segList.push({ start: total, len, first: i, last: i }); inlineSeg = null; }
+        else {
+          if (!inlineSeg) { inlineSeg = { start: total, len: 0, first: i, last: i }; segList.push(inlineSeg); }
+          inlineSeg.len += len; inlineSeg.last = i;
+        }
+        total += len;
+      }
+    }
+    let anchorChild = range.startContainer === editor.el
+      ? Math.min(range.startOffset, editor.el.childNodes.length - 1)
+      : Array.prototype.indexOf.call(editor.el.childNodes, machine.topChildOf(range.startContainer));
+    if (anchorChild < 0) anchorChild = editor.el.childNodes.length - 1;
+    const segInfo = segList.find((sg) => anchorChild >= sg.first && anchorChild <= sg.last) || segList[segList.length - 1];
+    if (!segInfo || caretAbs - segInfo.start <= 0) return false;
+    const segStartConcat = segInfo.start;
+
     const chars = [];
     for (const node of nodes) {
       const corrected = !!(node.parentElement && node.parentElement.closest && node.parentElement.closest("s.correction"));
       for (let i = 0; i < node.nodeValue.length; i++) chars.push({ node, offset: i, corrected });
     }
     let target = caretAbs - 1;
-    while (target >= 0 && chars[target] && chars[target].corrected) target--;
-    if (target < 0 || !chars[target]) return false;
+    while (target >= segStartConcat && chars[target] && chars[target].corrected) target--;
+    if (target < segStartConcat || target < 0 || !chars[target]) return false;
 
     const { node, offset } = chars[target];
     const r = document.createRange();
@@ -1553,6 +1691,7 @@
     let struck = "";
     if (delta === 1) {
       if (e.inputType === "insertParagraph" || e.inputType === "insertLineBreak") {
+        machine._returnGlide = true; /* the carriage throw keeps its spring */
         if (window.Sound) Sound.play("carriage");
       } else {
         const abs = machine.caretAbs();
@@ -1581,6 +1720,10 @@
 
   editor.el.addEventListener("keydown", (e) => {
     if (editor.el.contentEditable === "false") return;
+    /* anticipation: the typebar swings back a beat before the letter lands */
+    if ((e.key === " " || (e.key && e.key.length === 1)) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      machine.hammerWindup();
+    }
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       try {
@@ -1637,6 +1780,15 @@
     machine.schedule();
     setTimeout(() => machine.railIntoView(), 750);
   });
+  if (machine.scrollEl) {
+    machine.scrollEl.addEventListener("pointerdown", () => { machine._pointerJump = true; });
+    machine.scrollEl.addEventListener("pointermove", (e) => {
+      if (e.pointerType !== "mouse" || e.buttons > 0) return;
+      const rect = machine.scrollEl.getBoundingClientRect();
+      machine.hoverTo(e.clientX - rect.left + machine.scrollEl.scrollLeft);
+    });
+    machine.scrollEl.addEventListener("pointerleave", () => machine.schedule());
+  }
   if (machine.scrollEl) {
     machine.scrollEl.addEventListener("wheel", () => { machine.lastUserScroll = Date.now(); }, { passive: true });
     machine.scrollEl.addEventListener("touchmove", () => { machine.lastUserScroll = Date.now(); }, { passive: true });

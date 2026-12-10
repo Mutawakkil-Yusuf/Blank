@@ -79,6 +79,25 @@ diary machine**, and everything visible was re-decided on those terms:
   postmarks and Platen has nothing.
 - **No character cap.** Platen's 3,000-character sheet is a notes-app
   constraint; a diary counts words and characters and keeps going.
+- **The slug guide is the cursor.** The native caret steps aside
+  (once the machine is live) in favour of one connected indicator:
+  a soft ink column rising from the hammer head through the writing
+  line, breathing when idle, steady while typing. The hammer aims
+  itself at the exact caret column even when the capsule body clamps
+  at the rail ends. Pointer behaviour is part of the machine:
+  click/tap jumps snap home instantly, the carriage throw on Enter
+  keeps its spring, and hovering (mouse, while focused and idle)
+  leans the capsule toward your pointer — it settles back on the
+  next keystroke. Caret coordinates are block-segmented, so Enter,
+  Home and line-start clicks land on the right line (plain
+  concatenated indices cannot tell "end of previous line" from
+  "start of the empty next one" — the bug that stranded the capsule
+  after Enter in the first build).
+- **Tactile nostalgia, in small mechanics:** the hammer winds up on
+  keydown before the letter lands, the ribbon window inches along
+  with every strike, paper-feed ticks sound as lines roll through
+  during scroll-to-rail, and crossed-out corrections never strike
+  across a paragraph boundary.
 
 ### Cut after the first version
 

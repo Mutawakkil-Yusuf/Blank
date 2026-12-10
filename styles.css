@@ -1010,6 +1010,8 @@ html.arriving .page {
   width: 42%; height: 5px; border-radius: 999px; margin-left: 3px;
   background: linear-gradient(90deg, #a81e28, #e2483a);
   box-shadow: inset 0 1px 1px rgba(0,0,0,.4);
+  transition: transform 120ms ease-out;
+  will-change: transform;
 }
 /* indicator lamps — each dot has a job:
    1 saved state · 2 margin bell zone · 3 sound is live */
@@ -1064,17 +1066,43 @@ html.arriving .page {
 
 .hammer {
   position: absolute; left: 50%; bottom: calc(100% - 2px); z-index: 9;
-  width: 4px; height: 20px; margin-left: -2px; border-radius: 2px;
-  background: linear-gradient(90deg, #767c83, #22252a);
+  width: 5px; height: 27px; margin-left: -2.5px; border-radius: 2px;
+  background: linear-gradient(90deg, #8a9097, #22252a);
+  box-shadow: 1px 0 1px rgba(255,255,255,.25);
   transform-origin: bottom center;
 }
 .hammer-head {
-  position: absolute; top: -5px; left: 50%; transform: translateX(-50%);
-  width: 22px; height: 6px; border-radius: 3px;
-  background: linear-gradient(180deg, #454b52, #14161a);
+  position: absolute; top: -6px; left: 50%; transform: translateX(-50%);
+  width: 26px; height: 8px; border-radius: 3px;
+  background: linear-gradient(180deg, #4b5158, #14161a);
   box-shadow: 0 1px 2px rgba(0,0,0,.45);
 }
+.hammer-head::after {
+  content: ""; position: absolute; left: 50%; bottom: -2px; transform: translateX(-50%);
+  width: 17px; height: 3px; border-radius: 2px;
+  background: #b03024;
+}
+/* the slug guide: one connected indicator from capsule to caret line.
+   Replaces the native caret (hidden once the machine is live) — a soft
+   ink column rising from the hammer head through the writing line,
+   breathing when idle, steady while typing. */
+.slug-guide {
+  position: absolute; left: 50%; bottom: calc(100% + 24px); z-index: 1;
+  width: 15px; height: 32px; transform: translateX(-50%);
+  border-radius: 3px 3px 0 0;
+  background: linear-gradient(to top, color-mix(in srgb, var(--sheet-ink, #2b251d) 52%, transparent), color-mix(in srgb, var(--sheet-ink, #2b251d) 18%, transparent) 68%, transparent);
+  pointer-events: none;
+  animation: slugBreathe 1.15s ease-in-out infinite alternate;
+}
+@keyframes slugBreathe { from { opacity: .45; } to { opacity: 1; } }
+.capsule.typing .slug-guide { animation: none; opacity: 1; }
+body.machine-live .page .editor { caret-color: transparent; }
 .hammer.hit { animation: hammerHit 110ms ease-out; }
+.hammer.windup { animation: hammerWind 130ms ease-out; }
+@keyframes hammerWind {
+  0% { transform: translateY(0) rotate(0deg); }
+  100% { transform: translateY(-4px) rotate(-8deg); }
+}
 @keyframes hammerHit {
   0%   { transform: translateY(0) rotate(0deg); }
   45%  { transform: translateY(-6px) rotate(-9deg); }
@@ -1313,7 +1341,7 @@ html.arriving .page {
 /* reduced motion: still the machine */
 @media (prefers-reduced-motion: reduce) {
   .capsule { transition: none; }
-  .hammer.hit, .date-stamp.stamping { animation: none; }
+  .hammer.hit, .hammer.windup, .date-stamp.stamping, .slug-guide { animation: none; }
   .ghost { display: none; }
   .editor p { transition: none; }
   .capsule-dots i { animation: none !important; }

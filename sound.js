@@ -149,6 +149,7 @@ window.Sound = (function () {
       else if (kind === "space") { noise(c, t0, master, .08, "bandpass", 470, 1, v.spaceG); tone(c, t0, master, 102, "triangle", .08, .13); }
       else if (kind === "back") { noise(c, t0, master, .05, "bandpass", 1650, 1.3, .18); tone(c, t0, master, 205, "triangle", .04, .07); }
       else if (kind === "bell") bell(c, t0, master);
+      else if (kind === "tick") noise(c, t0, master, .018, "bandpass", 2400, 2, .05);
       else if (kind === "carriage" || kind === "return") carriage(c, t0, master);
     } catch {}
   }
