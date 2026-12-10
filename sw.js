@@ -3,7 +3,7 @@
    Caches the shell so the app runs offline after the first visit.
    ═════════════════════════════════════════════════════════════════ */
 
-const CACHE = "blank-v3";
+const CACHE = "blank-v4";
 
 const SHELL = [
   "./",

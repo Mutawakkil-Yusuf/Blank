@@ -16,33 +16,48 @@ cannot rewrite it. That is the only rule.
 
 ## The machine
 
-Blank's page grew a typewriter — recreated from a close study of the
-Platen — Paper & Ink app (see `DESIGN_NOTES.md` for the full mapping).
-A rail crosses the sheet and a capsule rides it, following your words,
-hammer striking each letter. Everything about the machine can be tuned
-in the **studio**:
+Blank's page is a typewriter — but its own machine, not a costume.
+The rail is fixed and the paper scrolls beneath it, so the line you are
+writing always sits just above the capsule. The capsule glides to the
+caret with a spring, the hammer flicks up on every letter that truly
+lands, a faint ghost of the glyph settles into the sheet, and a bell
+rings once per line as the carriage nears the margin. Three indicator
+lamps on the capsule do real work: **green** is the save state (solid
+when saved, pulsing while a stroke is unsaved, blinking red if storage
+fails), **red** is the margin bell (glowing in the bell zone), and
+**warm** means sound is live.
 
-- **Paper** — cream, ivory, sky or blush; flat or curved; typewriter or
-  serif type; narrow, normal or wide margins; a garden edge, a painted
-  margin, an embossed mark or postmark pressed into the sheet.
-- **Ink** — Fresh, Seasoned, Worn or Clean, plus a darkness slider.
-- **Capsule & rail** — 15 shapes (Classic to Sugar calavera to Peruvian
-  weave), 15 colours, iron/brass/copper rails with ball, acorn or
-  flower ends, and little charms hanging from the rail on a chain or cord.
-- **Lamp** — hold the capsule (or tap the lamp) for lamplight: adjust
-  warmth, intensity, spread and reach while you write by night.
-- **Corrections** — erase cleanly, or cross letters out like overtyping.
-- **Sound** — synthesized typebar strikes, space thump, and a bell with
-  a carriage zip on Enter. Three voices: Typebar, Soft, Wooden.
+Everything about the machine lives in the **machine** panel — ribbon,
+paper, sound, corrections, and nothing else:
 
-Each sheet allows 3,000 characters, counted at its corner. Settings are
-saved on this device and travel with the page they were written on, so
-kept pages reread in their original ink.
+- **Ribbon** — typewriter or serif face; Fresh, Seasoned, Worn or Clean
+  ink with a darkness slider.
+- **Capsule finish** — Bone, Ink or Brass. Three finishes; the machine
+  is the same.
+- **Paper** — Diary Cream, Ruled or Night Draft; narrow, normal or
+  wide margins; type size.
+- **Dusk** — dims the sheet and quietens every paragraph but the one
+  you are writing. Toggle it with the moon button or by pressing and
+  holding the capsule.
+- **Corrections** — erase cleanly, or cross letters out like
+  overtyping on the real machine.
+
+**Done for today** presses a date seal into the foot of the sheet.
+Kept pages reread in the setup they were written with, seal and all.
 
 The history view is the **box**: search every page, pages grouped by
-month, named dividers with flower tabs to file pages under, a trash for
-discarded pages, and a full **backup** (pages, trash, dividers and
-settings in one JSON file) with restore.
+month, named dividers with flower tabs, a trash for discarded pages,
+and a full **backup** (pages, trash, dividers and settings in one JSON
+file) with restore.
+
+### How it differs from Platen and Snailmate
+
+The physics (fixed rail, scrolling paper, mirror metrics) follows
+Snailmate's proven engine; the identity is Blank's. There is no
+customization shop — no shapes, colours, charms, packs or garden
+paper — and no character cap: the corner counts words and characters
+without refusing you mid-thought. `DESIGN_NOTES.md` records the full
+study and what was deliberately left out.
 
 ## Running it
 
@@ -65,13 +80,13 @@ variables.
 
 ```
 index.html      the app
-styles.css      all styling (tokens, sheet, rail, capsule, lamp, studio)
+styles.css      all styling (tokens, stage, rail, capsule, machine panel)
 app.js          all behavior (diary, machine, studio, box, export)
-sound.js        synthesized sounds: breath, paper, thud, typebar strikes
+sound.js        synthesized sounds: breath, paper, thud, layered typebar strikes
 manifest.json   PWA metadata
 sw.js           service worker (offline)
 icon.svg        app icon — the word, the rail, the capsule
-DESIGN_NOTES.md the Platen study: what was recreated, what was left out
+DESIGN_NOTES.md the study: Snailmate engine, Blank identity, what was cut
 ```
 
 No framework. No bundler. No dependencies. Plain HTML, CSS, and JavaScript.
@@ -81,7 +96,7 @@ No framework. No bundler. No dependencies. Plain HTML, CSS, and JavaScript.
 Everything lives in `localStorage` on the device.
 
 ```
-blank_entry_YYYY-MM-DD    { html, createdAt, updatedAt, settings, dividerId }
+blank_entry_YYYY-MM-DD    { html, createdAt, updatedAt, settings, dividerId, closedAt }
 blank_trash_*             discarded pages, restorable from the box
 blank_settings            the machine's current setup (studio)
 blank_dividers            named box dividers
@@ -109,11 +124,13 @@ All synthesized with the Web Audio API. No audio files.
 
 - **open** — a soft breath. Returning to today.
 - **page** — a paper turn. Any view change.
-- **close** — a thud. "Done for today."
-- **key / space / back** — typebar strikes, each slightly pitch-drifted.
-- **return** — a bell, then the carriage zips home.
+- **close** — a thud. "Done for today presses the seal."
+- **key / space / back** — layered typebar strikes (click + body + thunk),
+  each slightly pitch-drifted, fired only when a letter truly lands.
+- **bell** — the margin bell, once per line near the right edge.
+- **carriage** — on Enter: zip, ratchet ticks, then the bell.
 
-Off by default. Toggle with the speaker in the topbar or the quick bar.
+Off by default. Toggle with the speaker in the topbar; the warm capsule lamp on the right shows when sound is live.
 
 ## Export
 

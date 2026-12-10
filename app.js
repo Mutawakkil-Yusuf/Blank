@@ -4,8 +4,9 @@
    A quiet diary that learned to write on a typewriter.
    The diary bones are unchanged: one page a day, read-only once
    the day turns, everything in localStorage on this device.
-   The machine on top — paper, ink, rail, capsule, lamp, charms —
-   is recreated from the Platen — Paper & Ink study in DESIGN_NOTES.md.
+   The machine on top — fixed rail, scrolling paper, mirror-tracked
+   capsule — follows Snailmate's engine anatomy; the identity and
+   feature set are Blank's own. See DESIGN_NOTES.md.
 
    Contents
      1. Storage        7.  Settings (paper · ink · capsule · lamp)
@@ -13,14 +14,13 @@
      3. Markdown       9.  Editor (+ corrections, sheet limit)
      4. DOM helpers    10. Save status & close-day
      5. Toast          11. Views (today · reading · history · box)
-     6. Theme          12. Export, backup & print    13. Studio & quick bar
+     6. Theme          12. Export, backup & print    13. The machine panel
                        14. Events    15. Boot
    ═════════════════════════════════════════════════════════════════ */
 
 (function () {
   "use strict";
 
-  const CHAR_LIMIT = 3000; /* Platen's sheet: 3,000 characters, spaces counted */
 
   /* ───────────────────────────────────────────────────────────────
      1. Storage
@@ -47,10 +47,11 @@
             updatedAt: parsed.updatedAt || null,
             settings: parsed.settings || null,
             dividerId: parsed.dividerId || null,
+            closedAt: parsed.closedAt || null,
           };
         }
       } catch {}
-      return { html: raw, createdAt: null, updatedAt: null, settings: null, dividerId: null };
+      return { html: raw, createdAt: null, updatedAt: null, settings: null, dividerId: null, closedAt: null };
     },
     write(key, entry) {
       try { localStorage.setItem(key, JSON.stringify(entry)); return true; } catch { return false; }
@@ -62,7 +63,7 @@
       const keys = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(prefix)) keys.push(k.slice(prefix.length)); } } catch {} return keys;
     },
   };
-  function emptyEntry() { return { html: "", createdAt: null, updatedAt: null, settings: null, dividerId: null }; }
+  function emptyEntry() { return { html: "", createdAt: null, updatedAt: null, settings: null, dividerId: null, closedAt: null }; }
 
   function loadDividers() {
     try { const v = JSON.parse(localStorage.getItem(DIVIDERS_KEY) || "[]"); return Array.isArray(v) ? v : []; } catch { return []; }
@@ -265,79 +266,48 @@
      ─────────────────────────────────────────────────────────────── */
 
   const PAPER_TINTS = [
-    { id: "cream", name: "Cream", hex: "#f6efdd" },
-    { id: "white", name: "Ivory", hex: "#fffdf4" },
-    { id: "sky", name: "Sky", hex: "#dfeaf0" },
-    { id: "blush", name: "Blush", hex: "#f3e2d8" },
+    { id: "cream", name: "Diary Cream", hex: "#faf5ec" },
+    { id: "ruled", name: "Ruled", hex: "#fdfaf1" },
+    { id: "nightdraft", name: "Night Draft", hex: "#262a33" },
   ];
-  const CAPSULE_COLOURS = [
-    { id: "cream", name: "Original", c1: "#fdf9ee", c2: "#e9e0c9" },
-    { id: "tangerine", name: "Tangerine", c1: "#f6a24c", c2: "#e56a1f" },
-    { id: "terracotta", name: "Terracotta", c1: "#c97a54", c2: "#a85a3e" },
-    { id: "sage", name: "Sage", c1: "#a9b39a", c2: "#7d8b66" },
-    { id: "cobalt", name: "Cobalt", c1: "#5b83d6", c2: "#2b4c9b" },
-    { id: "charcoal", name: "Charcoal", c1: "#4a4d52", c2: "#22242a" },
-    { id: "mustard", name: "Mustard", c1: "#eec25a", c2: "#d19a26" },
-    { id: "burgundy", name: "Burgundy", c1: "#8e3a4c", c2: "#662636" },
-    { id: "plum", name: "Plum", c1: "#6d5485", c2: "#4c355f" },
-    { id: "teal", name: "Teal", c1: "#3d7d84", c2: "#25585f" },
-    { id: "rose", name: "Rose", c1: "#e8b3c1", c2: "#d48aa0" },
-    { id: "lime", name: "Lime", c1: "#cfd95e", c2: "#a9bd3d" },
-    { id: "japan", name: "Japan", c1: "#efe6d2", c2: "#b9c4de" },
-    { id: "italy", name: "Italy", c1: "#f3e9cf", c2: "#e5b83b" },
-    { id: "peru", name: "Peru", c1: "#b03a5b", c2: "#28606b" },
-  ];
-  const CAPSULE_SHAPES = [
-    { id: "classic", name: "Classic" },
-    { id: "voxel", name: "Voxel" },
-    { id: "volcanic", name: "Volcanic rock" },
-    { id: "seaglass", name: "Sea glass" },
-    { id: "meteor", name: "Meteor" },
-    { id: "saddle", name: "Saddle leather" },
-    { id: "pumpkin", name: "Lantern pumpkin" },
-    { id: "franken", name: "Frankenstein" },
-    { id: "crystal", name: "Crystal" },
-    { id: "calavera", name: "Sugar calavera" },
-    { id: "talavera", name: "Talavera" },
-    { id: "tinheart", name: "Tin heart" },
-    { id: "japan", name: "Magewappa" },
-    { id: "italy", name: "Sicilian lemon" },
-    { id: "peru", name: "Peruvian weave" },
-  ];
-  const CHARM_SVGS = {
-    key: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12 20 3M16.5 6.5l3 3M14 9l2.5 2.5"/></svg>',
-    leaf: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19C5 10 12 4 20 4c0 8-6 15-15 15z"/><path d="M5 19c3-6 7-9 11-11"/></svg>',
-    star: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.6 5.6 6 .7-4.4 4.1 1.2 6-5.4-3-5.4 3 1.2-6L3.4 9.3l6-.7z"/></svg>',
-    moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a6.8 6.8 0 0 0 10.5 10.5z"/></svg>',
-    flower: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="3.2"/><circle cx="7.5" cy="12.5" r="3.2"/><circle cx="16.5" cy="12.5" r="3.2"/><path d="M12 15v6"/></svg>',
-    heart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.5-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.5-9 9-9 9z"/></svg>',
-  };
-  const CHARMS = [
-    { id: "key", name: "Key" },
-    { id: "leaf", name: "Leaf" },
-    { id: "star", name: "Star" },
-    { id: "moon", name: "Moon" },
-    { id: "flower", name: "Flower" },
-    { id: "heart", name: "Heart" },
+  const FINISHES = [
+    { id: "bone", name: "Bone" },
+    { id: "ink", name: "Ink" },
+    { id: "brass", name: "Brass" },
   ];
 
   const DEFAULT_SETTINGS = {
-    paper: "cream", font: "typewriter", curve: "flat", margin: "normal",
-    garden: false, gardenStyle: "meadow", painted: "none", mark: "none",
+    paper: "cream", font: "typewriter", margin: "normal",
     typeSize: 18, ink: "fresh", darkness: 92,
-    capsuleShape: "classic", capsuleColor: "cream",
-    railFinish: "iron", railEnds: "ball",
-    charms: [], charmLink: "chain",
-    lamp: false, lampWarmth: 65, lampIntensity: 150, lampSpread: 112, lampReach: 120,
+    finish: "bone", dusk: false,
     corrections: "clean", soundVoice: "classic",
   };
 
+  /* Older pages carry Platen-era settings (shapes, colours, lamp…).
+     Normalize everything into the current machine setup; unknown
+     extras are dropped, the page itself is never touched. */
+  function normalizeSettings(raw) {
+    const s = { ...DEFAULT_SETTINGS };
+    if (!raw || typeof raw !== "object") return s;
+    if (PAPER_TINTS.some((p) => p.id === raw.paper)) s.paper = raw.paper;
+    if (["typewriter", "serif"].includes(raw.font)) s.font = raw.font;
+    if (["narrow", "normal", "wide"].includes(raw.margin)) s.margin = raw.margin;
+    if (typeof raw.typeSize === "number" && Number.isFinite(raw.typeSize)) s.typeSize = Math.min(22, Math.max(15, raw.typeSize));
+    if (["fresh", "seasoned", "worn", "clean"].includes(raw.ink)) s.ink = raw.ink;
+    if (typeof raw.darkness === "number" && Number.isFinite(raw.darkness)) s.darkness = Math.min(100, Math.max(50, raw.darkness));
+    if (FINISHES.some((f) => f.id === raw.finish)) s.finish = raw.finish;
+    else if (raw.capsuleColor === "charcoal" || raw.capsuleShape === "volcanic" || raw.capsuleShape === "meteor") s.finish = "ink";
+    else if (raw.capsuleColor === "mustard" || raw.railFinish === "brass" || raw.railFinish === "copper") s.finish = "brass";
+    if (typeof raw.dusk === "boolean") s.dusk = raw.dusk;
+    else if (typeof raw.lamp === "boolean") s.dusk = raw.lamp;
+    if (["clean", "crossed"].includes(raw.corrections)) s.corrections = raw.corrections;
+    if (["classic", "soft", "wooden"].includes(raw.soundVoice)) s.soundVoice = raw.soundVoice;
+    return s;
+  }
+
   function loadSettings() {
     try {
-      const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}");
-      const merged = { ...DEFAULT_SETTINGS, ...(raw && typeof raw === "object" ? raw : {}) };
-      if (!Array.isArray(merged.charms)) merged.charms = [];
-      return merged;
+      return normalizeSettings(JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}"));
     } catch { return { ...DEFAULT_SETTINGS }; }
   }
   function saveSettings() {
@@ -346,66 +316,39 @@
 
   const settings = {
     current: loadSettings(),
-    snapshot() { return JSON.parse(JSON.stringify(this.current)); },
+    snapshot() { return { ...this.current }; },
   };
 
   const machinePage = $("page");
-  const railEl = $("rail");
 
-  function lampRGB(warmthPct) {
-    const t = Math.min(1, Math.max(0, warmthPct / 100));
-    const cool = [205, 225, 255], warm = [255, 190, 110];
-    return cool.map((c, i) => Math.round(c + (warm[i] - c) * t)).join(" ");
-  }
-
-  function applySettings(s) {
+  function applySettings(raw) {
+    const s = normalizeSettings(raw);
     const page = machinePage;
     if (!page) return;
     page.dataset.paper = s.paper;
     page.dataset.font = s.font;
-    page.dataset.curve = s.curve;
     page.dataset.margin = s.margin;
     page.dataset.ink = s.ink;
-    page.dataset.garden = s.garden ? "on" : "off";
-    page.dataset.gardenStyle = s.gardenStyle;
-    page.dataset.painted = s.painted;
-    page.dataset.mark = s.mark;
+    page.dataset.finish = s.finish;
     page.style.setProperty("--type-size", `${s.typeSize / 16}rem`);
+    page.style.setProperty("--leading", `${Math.round(s.typeSize * 2.17)}px`);
     page.style.setProperty("--ink-alpha", String(Math.min(1, Math.max(0.4, s.darkness / 100))));
-    page.classList.toggle("lamp-on", !!s.lamp);
+    page.classList.toggle("dusk-on", !!s.dusk);
 
-    page.style.setProperty("--lamp-rgb", lampRGB(s.lampWarmth));
-    const reachPx = 150 + ((s.lampReach - 60) / 120) * 280;
-    const beamW = Math.min(980, Math.max(140, 2 * reachPx * Math.tan((s.lampSpread * Math.PI / 180) / 2)));
-    page.style.setProperty("--lamp-reach-px", `${Math.round(reachPx)}px`);
-    page.style.setProperty("--lamp-beam-w", `${Math.round(beamW)}px`);
-    page.style.setProperty("--lamp-dim-opacity", String(0.3 + (s.lampIntensity / 200) * 0.45));
-    page.style.setProperty("--lamp-beam-opacity", String(Math.min(0.98, 0.3 + (s.lampIntensity / 200) * 0.72)));
-
-    const colour = CAPSULE_COLOURS.find((c) => c.id === s.capsuleColor) || CAPSULE_COLOURS[0];
-    /* only the live capsule and its studio preview take the chosen finish;
-       the shape-grid thumbnails keep their own shapes */
     document.querySelectorAll("#capsule, #preview-capsule").forEach((cap) => {
-      cap.style.setProperty("--cap-c1", colour.c1);
-      cap.style.setProperty("--cap-c2", colour.c2);
-      CAPSULE_SHAPES.forEach((sh) => cap.classList.toggle(`shape-${sh.id}`, sh.id === s.capsuleShape));
+      FINISHES.forEach((f) => cap.classList.toggle(`finish-${f.id}`, f.id === s.finish));
     });
-
     document.querySelectorAll(".rail").forEach((r) => {
-      r.dataset.finish = s.railFinish;
-      r.dataset.ends = s.railEnds;
+      r.dataset.finish = s.finish === "brass" ? "brass" : "iron";
     });
 
-    document.querySelectorAll(".rail-charms").forEach((box) => {
-      box.innerHTML = (s.charms || []).filter((id) => CHARM_SVGS[id]).map((id) =>
-        `<span class="charm" data-link="${escapeHTML(s.charmLink || "chain")}"><span class="charm-link"></span>${CHARM_SVGS[id]}</span>`
-      ).join("");
-    });
-
-    document.querySelectorAll("#lamp-toggle, #quick-lamp").forEach((b) => b.setAttribute("aria-pressed", String(!!s.lamp)));
-    const lm = $("lamp-controls"), lstate = $("set-lamp-state");
-    if (lm) lm.classList.toggle("lamp-controls-off", !s.lamp);
-    if (lstate) lstate.textContent = s.lamp ? "on" : "off";
+    const lampBtn = $("lamp-toggle");
+    if (lampBtn) lampBtn.setAttribute("aria-pressed", String(!!s.dusk));
+    const duskSwitch = $("set-dusk");
+    if (duskSwitch) duskSwitch.setAttribute("aria-checked", String(!!s.dusk));
+    const dstate = $("set-dusk-state");
+    if (dstate) dstate.textContent = s.dusk ? "on" : "off";
+    return s;
   }
 
   function updateSetting(key, value) {
@@ -413,113 +356,291 @@
     saveSettings();
     applySettings(settings.current);
     refreshStudio();
-    machine.schedule();
+    if (typeof machine !== "undefined") machine.schedule();
+    if (typeof updateDuskFocus === "function") updateDuskFocus();
     if (views.current === "today" && !editor.isEmpty()) editor.saveNow();
   }
 
-  function setLamp(on) {
-    settings.current.lamp = !!on;
+  function setDusk(on) {
+    settings.current.dusk = !!on;
     saveSettings();
     applySettings(settings.current);
     refreshStudio();
-    machine.schedule();
+    if (typeof updateDuskFocus === "function") updateDuskFocus();
+  }
+
+  /* Dusk: quieten every paragraph except the one holding the caret. */
+  function updateDuskFocus() {
+    const ed = $("editor");
+    if (!ed) return;
+    const on = settings.current.dusk && ed.contentEditable !== "false";
+    let para = null;
+    if (on) {
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount) {
+        const anchor = sel.getRangeAt(0).startContainer;
+        /* caret outside the editor (nav buttons, panel): keep the last focus */
+        if (anchor !== ed && !ed.contains(anchor)) return;
+        let n = anchor;
+        if (n && n.nodeType === 3) n = n.parentElement;
+        while (n && n.parentElement !== ed) n = n.parentElement;
+        if (n && n.parentElement === ed) para = n;
+        if (!para) return;
+      }
+    }
+    ed.querySelectorAll(":scope > p, :scope > div, :scope > ul, :scope > ol, :scope > blockquote, :scope > li, :scope > h1, :scope > h2, :scope > h3").forEach((el) => {
+      el.classList.toggle("para-dim", !!on && el !== para);
+    });
   }
 
   /* ───────────────────────────────────────────────────────────────
-     8. The machine — capsule & rail tracking
+     8. The machine — fixed rail, scrolling paper, mirror metrics
+     The hot path is direct DOM writes only (after Snailmate's
+     engine): mirror measurement, transform capsule, animated
+     paper scroll. No layout reads beyond the mirror span.
      ─────────────────────────────────────────────────────────────── */
 
   const machine = {
     capsule: $("capsule"),
-    inner: $("capsule-inner"),
-    x: 84,
+    hammer: $("hammer"),
+    mirror: $("mirror"),
+    scrollEl: $("editor-scroll"),
+    stage: $("stage"),
+    railWrap: $("rail-wrap"),
+    ghostLayer: $("ghost-layer"),
+    prevLen: 0,
+    bellY: -9999,
+    lastUserScroll: 0,
+    lastWindowScroll: 0,
+    lastRailScroll: 0,
+    scrollAnim: 0,
     raf: 0,
-    strikeTimer: null,
+    capWarm: false,
+    ghostPool: [],
+
+    leading() {
+      const v = parseFloat(getComputedStyle(machinePage).getPropertyValue("--leading"));
+      return Number.isFinite(v) && v > 0 ? v : 39;
+    },
+    textNodes(root) {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      const nodes = []; let n;
+      while ((n = walker.nextNode())) nodes.push(n);
+      return nodes;
+    },
+    editorTextLength() {
+      return editorPlainText().length;
+    },
+    /* character index of the caret in concatenated text-node terms */
+    caretAbs() {
+      const sel = window.getSelection();
+      if (!sel || !sel.rangeCount) return editor.el.textContent.length;
+      const range = sel.getRangeAt(0);
+      const c = range.startContainer;
+      if (c.nodeType === Node.TEXT_NODE && editor.el.contains(c)) {
+        let abs = range.startOffset;
+        const nodes = this.textNodes(editor.el);
+        for (const n of nodes) {
+          if (n === c) break;
+          abs += n.nodeValue.length;
+        }
+        return abs;
+      }
+      if (c === editor.el || editor.el.contains(c)) {
+        try {
+          const probe = document.createRange();
+          probe.setStart(editor.el, 0);
+          probe.setEnd(c, range.startOffset);
+          return probe.toString().length;
+        } catch { return editor.el.textContent.length; }
+      }
+      /* caret lives elsewhere (a button, the history list): park at the end */
+      return editor.el.textContent.length;
+    },
+    charBeforeCaret(abs) {
+      let acc = 0;
+      for (const n of this.textNodes(editor.el)) {
+        if (abs - 1 >= acc && abs - 1 < acc + n.nodeValue.length) return n.nodeValue[abs - 1 - acc] || "";
+        acc += n.nodeValue.length;
+      }
+      return "";
+    },
+    /* insert a zero-width span at absolute index in the mirror; report its box */
+    mirrorMeasure(abs) {
+      const mirror = this.mirror;
+      const span = document.createElement("span");
+      span.className = "mirror-caret";
+      span.textContent = "\u200b";
+      const nodes = this.textNodes(mirror);
+      if (!nodes.length) { mirror.appendChild(span); }
+      else {
+        let acc = 0, placed = false;
+        for (const node of nodes) {
+          const len = node.nodeValue.length;
+          if (abs <= acc + len) {
+            const off = Math.min(len, Math.max(0, abs - acc));
+            if (off === 0) node.parentNode.insertBefore(span, node);
+            else if (off >= len) node.parentNode.insertBefore(span, node.nextSibling);
+            else { const right = node.splitText(off); node.parentNode.insertBefore(span, right); }
+            placed = true;
+            break;
+          }
+          acc += len;
+        }
+        if (!placed) nodes[nodes.length - 1].parentNode.insertBefore(span, nodes[nodes.length - 1].nextSibling);
+      }
+      return { x: span.offsetLeft, y: span.offsetTop };
+    },
     schedule() {
       if (this.raf) return;
-      this.raf = requestAnimationFrame(() => { this.raf = 0; this.update(); });
+      this.raf = requestAnimationFrame(() => { this.raf = 0; this.updateCaret(true, false); });
     },
-    caretRect() {
-      const sel = window.getSelection();
-      if (sel && sel.rangeCount) {
-        const r = sel.getRangeAt(0);
-        /* only a text-node caret is trustworthy; an editor-element anchor
-           (left behind when innerHTML is replaced) reports the first line */
-        if (r.startContainer.nodeType === Node.TEXT_NODE && editor.el.contains(r.startContainer)) {
-          try { const rects = r.getClientRects(); if (rects.length) return rects[rects.length - 1]; } catch {}
-          try { const rect = r.getBoundingClientRect(); if (rect && (rect.height || rect.width)) return rect; } catch {}
-        }
+    updateCaret(withScroll = true, ringBell = false) {
+      const scrollEl = this.scrollEl, stage = this.stage, wrap = this.railWrap, capsule = this.capsule;
+      if (!scrollEl || !stage || !wrap || !capsule || !this.mirror) return null;
+      if (!stage.clientWidth) return null; /* hidden view */
+      const mirror = this.mirror;
+      mirror.innerHTML = editor.el.innerHTML;
+      mirror.style.width = `${editor.el.clientWidth}px`;
+      mirror.style.direction = getComputedStyle(editor.el).direction;
+      const abs = this.caretAbs();
+      const { x, y } = this.mirrorMeasure(abs);
+      const capW = capsule.offsetWidth || 92;
+      const dx = -wrap.offsetLeft;
+      const maxX = Math.max(6, wrap.clientWidth - capW - 6);
+      const tx = Math.min(maxX, Math.max(6, x + dx - capW / 2));
+      if (!this.capWarm) capsule.style.transition = "none";
+      capsule.style.transform = `translate3d(${Math.round(tx)}px, -14px, 0)`;
+      if (!this.capWarm) { void capsule.offsetWidth; capsule.style.transition = ""; this.capWarm = true; }
+      /* margin bell: once per line, near the right edge (Snailmate);
+         the middle lamp glows in the zone and flashes as it rings */
+      const inMargin = x >= editor.el.clientWidth - 110;
+      capsule.classList.toggle("in-margin", inMargin);
+      if (ringBell && inMargin && this.bellY !== y) {
+        this.bellY = y;
+        if (window.Sound) Sound.play("bell");
+        this.flashMargin();
       }
-      if (editor.isEmpty()) {
-        /* a fresh sheet: the capsule waits at the first line, not the block bottom */
-        const start = document.createRange();
-        start.setStart(editor.el, 0);
-        start.collapse(true);
-        try { const rects = start.getClientRects(); if (rects.length) return rects[0]; } catch {}
-        const er = editor.el.getBoundingClientRect();
-        const fs = parseFloat(getComputedStyle(editor.el).fontSize) || 18;
-        const lh = fs * 1.85;
-        return { left: er.left, right: er.left, top: er.top, bottom: er.top + lh, width: 0, height: lh };
-      }
-      /* no live caret (returning to today, reading a kept page): rest at the end */
-      const walker = document.createTreeWalker(editor.el, NodeFilter.SHOW_TEXT);
-      let last = null, node;
-      while ((node = walker.nextNode())) last = node;
-      if (last) {
-        const end = document.createRange();
-        end.setStart(last, last.nodeValue.length);
-        end.collapse(true);
-        try { const rects = end.getClientRects(); if (rects.length) return rects[rects.length - 1]; } catch {}
-        try { const rect = end.getBoundingClientRect(); if (rect && (rect.height || rect.width)) return rect; } catch {}
-      }
-      const er = editor.el.getBoundingClientRect();
-      const fs = parseFloat(getComputedStyle(editor.el).fontSize) || 18;
-      return { left: er.left, right: er.left, top: er.top, bottom: er.top + fs * 1.85, width: 0, height: fs * 1.85 };
+      if (withScroll) this.scrollToCaret(y);
+      return { x, y, abs };
     },
-    update(opts = {}) {
-      const page = machinePage, rail = railEl;
-      if (!page || !rail || !this.capsule) return;
-      const rect = this.caretRect();
-      const pageRect = page.getBoundingClientRect();
-      const railRect = rail.getBoundingClientRect();
-      if (!pageRect.width || !railRect.width) return;
-      const caretXPage = rect.left - pageRect.left;
-      const minX = 56, maxX = Math.max(56, railRect.width - 56);
-      const capX = Math.min(maxX, Math.max(minX, rect.left - railRect.left));
-      const railY = Math.max(66, rect.bottom - pageRect.top + 12);
-      page.style.setProperty("--beam-x", `${Math.round(caretXPage)}px`);
-      page.style.setProperty("--cap-x", `${Math.round(capX)}px`);
-      page.style.setProperty("--rail-y", `${Math.round(railY)}px`);
-      const prevX = this.x;
-      this.x = capX;
-      if (opts.returnFrom != null && !prefersReducedMotion() && this.inner && this.inner.animate) {
-        const dx = opts.returnFrom - capX;
-        if (Math.abs(dx) > 8) {
-          this.inner.animate(
-            [{ transform: `translateX(${dx}px)` }, { transform: "translateX(0px)" }],
-            { duration: 300, easing: "cubic-bezier(.22,1,.36,1)" }
-          );
-        }
-      } else if (prevX !== capX) { /* plain move: capsule left is set instantly, hammer keeps up */ }
+    /* keep the caret line parked just above the fixed rail */
+    scrollToCaret(y) {
+      const scrollEl = this.scrollEl, wrap = this.railWrap;
+      if (!scrollEl || !wrap) return;
+      const lh = this.leading();
+      const want = wrap.offsetTop - lh - 26;
+      const target = Math.max(0, y - want);
+      if (Math.abs(scrollEl.scrollTop - target) <= 2) return;
+      if (Date.now() - this.lastUserScroll < 2000) return;
+      this.animateScrollTo(target);
     },
-    strike(back = false) {
-      if (!this.capsule) return;
-      this.capsule.classList.remove("striking", "backing");
-      void this.capsule.offsetWidth;
-      this.capsule.classList.add(back ? "backing" : "striking");
-      clearTimeout(this.strikeTimer);
-      this.strikeTimer = setTimeout(() => this.capsule.classList.remove("striking", "backing"), 170);
+    animateScrollTo(target) {
+      const el = this.scrollEl;
+      if (!el) return;
+      cancelAnimationFrame(this.scrollAnim);
+      const from = el.scrollTop;
+      if (prefersReducedMotion()) { el.scrollTop = target; return; }
+      const t0 = performance.now(), dur = 210;
+      const step = (now) => {
+        const p = Math.min(1, (now - t0) / dur);
+        const e = 1 - Math.pow(1 - p, 3);
+        el.scrollTop = from + (target - from) * e;
+        if (p < 1) this.scrollAnim = requestAnimationFrame(step);
+      };
+      this.scrollAnim = requestAnimationFrame(step);
+    },
+    hammerStrike() {
+      const h = this.hammer;
+      if (!h) return;
+      h.classList.remove("hit");
+      void h.offsetWidth;
+      h.classList.add("hit");
+    },
+    /* indicator lamps: dot 1 save state, dot 2 margin, dot 3 sound */
+    setSaveLight(state) {
+      const c = this.capsule;
+      if (!c) return;
+      c.classList.toggle("is-saved", state === "saved");
+      c.classList.toggle("is-dirty", state === "dirty");
+      c.classList.toggle("is-error", state === "error");
+    },
+    setSoundLight(on) {
+      if (this.capsule) this.capsule.classList.toggle("sound-live", !!on);
+    },
+    flashMargin() {
+      const c = this.capsule;
+      if (!c) return;
+      c.classList.remove("margin-flash");
+      void c.offsetWidth;
+      c.classList.add("margin-flash");
+      clearTimeout(this._marginTimer);
+      this._marginTimer = setTimeout(() => c.classList.remove("margin-flash"), 360);
+    },
+    /* a brief ink bloom where the letter landed */
+    ghost(ch, x, y) {
+      if (prefersReducedMotion() || !this.ghostLayer || !ch || ch === " ") return;
+      let g = this.ghostPool.pop();
+      if (!g) {
+        if (this.ghostLayer.childElementCount > 8) return;
+        g = document.createElement("span");
+        g.className = "ghost";
+      }
+      const cs = getComputedStyle(editor.el);
+      const fs = parseFloat(cs.fontSize) || 18;
+      const w = Math.max(6, Math.round(fs * 0.62));
+      g.textContent = ch;
+      g.style.left = `${Math.max(0, x - w)}px`;
+      g.style.top = `${y}px`;
+      g.style.width = `${w + 8}px`;
+      g.style.fontFamily = cs.fontFamily;
+      g.style.fontSize = `${fs}px`;
+      g.style.lineHeight = `${this.leading()}px`;
+      g.style.setProperty("--gr", `${(Math.random() * 4 - 2).toFixed(1)}deg`);
+      this.ghostLayer.appendChild(g);
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        g.onanimationend = null;
+        g.remove();
+        this.ghostPool.push(g);
+      };
+      g.onanimationend = finish;
+      setTimeout(finish, 240);
+    },
+    resetTracking() {
+      this.prevLen = this.editorTextLength();
+      this.bellY = -9999;
+    },
+    /* phones: bring the fixed rail back above the keyboard, guarded
+       so focus/resize triggers can't fight the user's own scrolling */
+    railIntoView() {
+      if (window.innerWidth > 860) return;
+      const now = Date.now();
+      if (now - this.lastRailScroll < 1800) return;
+      if (now - this.lastWindowScroll < 2000) return;
+      const stage = this.stage, wrap = this.railWrap, scrollEl = this.scrollEl;
+      if (!stage || !wrap || !scrollEl || !stage.clientWidth) return;
+      const pos = this.updateCaret(false, false);
+      if (!pos) return;
+      const stageRect = stage.getBoundingClientRect();
+      const railScreenY = stageRect.top + wrap.offsetTop;
+      const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+      const caretScreenY = stageRect.top + pos.y - scrollEl.scrollTop;
+      const safeBottom = vh - 170;
+      const needsDown = caretScreenY > safeBottom || railScreenY > safeBottom;
+      const needsUp = railScreenY < 80;
+      if (!needsDown && !needsUp) return;
+      const diff = railScreenY - vh * 0.52;
+      if (Math.abs(diff) > 8) {
+        this.lastRailScroll = now;
+        window.scrollBy(0, diff);
+      }
     },
   };
-
-  let pendingReturnX = null;
-  let limitToastAt = 0;
-  function limitToast() {
-    const now = Date.now();
-    if (now - limitToastAt < 2200) return;
-    limitToastAt = now;
-    toast.show("3 000 characters — the sheet is full");
-  }
+  /* a bare update() shim for older call sites */
+  machine.update = function () { return this.updateCaret(true, false); };
 
   /* ───────────────────────────────────────────────────────────────
      9. Editor
@@ -529,19 +650,33 @@
     el: $("editor"), page: $("page"), saveTimer: null, currentKey: null, dividerId: null,
     load(key, { readonly = false } = {}) {
       this.currentKey = key;
+      this.closedAt = null;
       const entry = storage.read(KEY_PREFIX + key);
       this.el.innerHTML = entry.html;
       this.el.contentEditable = readonly ? "false" : "true";
       this.page.classList.toggle("reading", readonly);
       this.dividerId = entry.dividerId || null;
+      this.closedAt = entry.closedAt || null;
       /* past pages keep the setup they were written with; today uses the live setup */
-      if (readonly && entry.settings) applySettings({ ...DEFAULT_SETTINGS, ...entry.settings });
+      if (readonly && entry.settings) applySettings(entry.settings);
       else applySettings(settings.current);
+      if (machine.scrollEl) machine.scrollEl.scrollTop = 0;
+      /* park the caret at the end, ready to continue (Snailmate does the same) */
+      try {
+        const atEnd = document.createRange();
+        atEnd.selectNodeContents(this.el);
+        atEnd.collapse(false);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(atEnd);
+      } catch {}
       this.refreshEmptyState();
       this.refreshChrome();
       updateCount();
-      requestAnimationFrame(() => machine.update());
-      setTimeout(() => machine.update(), 60);
+      refreshDateStamp(key, entry);
+      updateDuskFocus();
+      machine.resetTracking();
+      requestAnimationFrame(() => machine.updateCaret(true, false));
     },
     isEmpty() { return this.el.textContent.trim().length === 0; },
     charCount() {
@@ -558,6 +693,7 @@
     scheduleSave() {
       this.refreshEmptyState();
       this.refreshChrome();
+      machine.setSaveLight(this.isEmpty() ? "idle" : "dirty");
       saveStatus.hide();
       closeDay.hide();
       clearTimeout(this.saveTimer);
@@ -579,6 +715,7 @@
         updatedAt: now,
         settings: settings.snapshot(),
         dividerId: this.dividerId || null,
+        closedAt: this.closedAt || existing.closedAt || null,
       };
       const ok = storage.write(key, entry);
       if (ok) { saveStatus.show(); closeDay.schedule(); }
@@ -592,10 +729,13 @@
       storage.remove(KEY_PREFIX + this.currentKey);
       this.el.innerHTML = "";
       this.dividerId = null;
+      this.closedAt = null;
       this.refreshEmptyState();
       this.refreshChrome();
       updateCount();
+      refreshDateStamp(this.currentKey, null);
       saveStatus.hide(); closeDay.hide();
+      machine.resetTracking();
       machine.schedule();
       toast.show("page discarded — find it in recently deleted");
       if (views.current === "history") views.prepareHistory();
@@ -613,9 +753,50 @@
     hasSelection() { const sel = window.getSelection(); return sel && sel.toString().length > 0; }
   };
 
+  /* Plain text with block boundaries preserved: innerText merges a
+     bare first line into the following paragraph, which miscounts
+     words between the writing and reading views. */
+  function editorPlainText() {
+    const parts = [];
+    editor.el.childNodes.forEach((node) => {
+      const t = node.textContent || "";
+      if (node.nodeType === 1) parts.push(t.replace(/\n+$/, ""));
+      else parts.push(t);
+    });
+    return parts.join("\n");
+  }
+
   function updateCount() {
     const el = $("sheet-count");
-    if (el) el.textContent = `${formatCount(editor.charCount())} / 3 000`;
+    if (!el) return;
+    const text = editorPlainText();
+    const trimmed = text.trim();
+    const words = trimmed ? trimmed.split(/\s+/).length : 0;
+    const chars = text.replace(/\n+$/, "").length;
+    el.textContent = `${words} ${words === 1 ? "word" : "words"} · ${formatCount(chars)} chars`;
+  }
+
+  /* The closing seal: a past page, or a today page you have closed,
+     carries its date stamped at the foot of the sheet. */
+  function refreshDateStamp(key, entry) {
+    const stamp = $("date-stamp"), label = $("date-stamp-date");
+    if (!stamp || !label) return;
+    const has = !!(entry && entry.html && entry.html.trim());
+    const closed = !!(entry && entry.closedAt) || key !== dates.todayKey();
+    const show = has && closed;
+    stamp.hidden = !show;
+    if (show) {
+      label.textContent = parseKey(key).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" });
+    }
+  }
+  function pressDateStamp(key) {
+    const stamp = $("date-stamp"), label = $("date-stamp-date");
+    if (!stamp || !label) return;
+    label.textContent = parseKey(key).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" });
+    stamp.hidden = false;
+    stamp.classList.remove("stamping");
+    void stamp.offsetWidth;
+    stamp.classList.add("stamping");
   }
 
   /* Crossed-out corrections: backspace strikes the letter through
@@ -680,12 +861,14 @@
       this.el.classList.remove("error");
       this.text.textContent = "saved";
       this.el.classList.add("visible");
+      machine.setSaveLight("saved");
       this.pulseDot();
     },
     showError() {
       this.el.classList.add("error");
       this.text.textContent = "not saved";
       this.el.classList.add("visible");
+      machine.setSaveLight("error");
     },
     hide() { this.el.classList.remove("visible"); },
     pulseDot() {
@@ -708,7 +891,15 @@
     schedule() { this.hide(); clearTimeout(this.timer); this.timer = setTimeout(() => { if (views.current !== "today") return; if (editor.isEmpty()) return; this.show(); }, 5000); },
     show() { this.el.hidden = false; requestAnimationFrame(() => this.el.classList.add("visible")); },
     hide() { this.el.classList.remove("visible"); clearTimeout(this.timer); setTimeout(() => { if (this.el) this.el.hidden = true; }, 500); },
-    trigger() { editor.saveNow(); if (window.Sound) Sound.play("close"); toast.show("page closed"); views.go("history"); }
+    trigger() {
+      editor.closedAt = new Date().toISOString();
+      editor.saveNow();
+      if (window.Sound) Sound.play("close");
+      pressDateStamp(dates.todayKey());
+      toast.show("page closed");
+      const wait = prefersReducedMotion() ? 60 : 560;
+      setTimeout(() => views.go("history"), wait);
+    }
   };
 
   /* ───────────────────────────────────────────────────────────────
@@ -1194,7 +1385,7 @@
   }
 
   /* ───────────────────────────────────────────────────────────────
-     13. Studio & quick bar
+     13. The machine panel
      ─────────────────────────────────────────────────────────────── */
 
   const studio = {
@@ -1253,46 +1444,27 @@
   const SLIDERS = [
     { id: "set-typesize", key: "typeSize", out: "out-typesize", fmt: (v) => `${Math.round(v)}px` },
     { id: "set-darkness", key: "darkness", out: "out-darkness", fmt: (v) => `${Math.round(v)}%` },
-    { id: "set-warmth", key: "lampWarmth", out: "out-warmth", fmt: (v) => `${Math.round(v)}%` },
-    { id: "set-intensity", key: "lampIntensity", out: "out-intensity", fmt: (v) => `${Math.round(v)}%` },
-    { id: "set-spread", key: "lampSpread", out: "out-spread", fmt: (v) => `${Math.round(v)}°` },
-    { id: "set-reach", key: "lampReach", out: "out-reach", fmt: (v) => `${Math.round(v)}%` },
   ];
 
+  function capsuleMiniHTML(finishId) {
+    return `<span class="capsule finish-${finishId}" style="display:block"><span class="capsule-inner"><span class="hammer"><span class="hammer-head"></span></span><span class="capsule-body"><span class="ribbon-window"></span><span class="capsule-dots"><i></i><i></i><i></i></span></span></span></span>`;
+  }
+
   function buildStudio() {
-    /* shape grid with live mini capsules */
-    const grid = $("set-shape");
-    if (grid) {
-      grid.innerHTML = "";
-      for (const sh of CAPSULE_SHAPES) {
+    const finishes = $("set-finish");
+    if (finishes) {
+      finishes.innerHTML = "";
+      for (const f of FINISHES) {
         const b = document.createElement("button");
         b.type = "button";
-        b.className = "shape-option";
-        b.dataset.value = sh.id;
+        b.className = "finish-option";
+        b.dataset.value = f.id;
         b.setAttribute("role", "radio");
-        b.innerHTML = `<span class="capsule shape-${sh.id}" style="display:block"><span class="capsule-inner"><span class="hammer"><span class="hammer-head"></span></span><span class="capsule-body"><span class="ribbon-window"></span><span class="capsule-dots"><i></i><i></i><i></i></span></span></span></span><span>${escapeHTML(sh.name)}</span>`;
-        b.addEventListener("click", () => updateSetting("capsuleShape", sh.id));
-        grid.appendChild(b);
+        b.innerHTML = `${capsuleMiniHTML(f.id)}<span>${escapeHTML(f.name)}</span>`;
+        b.addEventListener("click", () => updateSetting("finish", f.id));
+        finishes.appendChild(b);
       }
     }
-    /* capsule colours */
-    const colours = $("set-colour");
-    if (colours) {
-      colours.innerHTML = "";
-      for (const c of CAPSULE_COLOURS) {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = "swatch";
-        b.dataset.value = c.id;
-        b.title = c.name;
-        b.setAttribute("aria-label", c.name);
-        b.setAttribute("role", "radio");
-        b.style.background = `linear-gradient(180deg, ${c.c1}, ${c.c2})`;
-        b.addEventListener("click", () => updateSetting("capsuleColor", c.id));
-        colours.appendChild(b);
-      }
-    }
-    /* paper tints */
     const papers = $("set-paper");
     if (papers) {
       papers.innerHTML = "";
@@ -1309,44 +1481,13 @@
         papers.appendChild(b);
       }
     }
-    /* pegboard charms */
-    const peg = $("set-charms");
-    if (peg) {
-      peg.innerHTML = "";
-      for (const ch of CHARMS) {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.dataset.value = ch.id;
-        b.setAttribute("aria-pressed", "false");
-        b.innerHTML = `${CHARM_SVGS[ch.id]}<span>${escapeHTML(ch.name)}</span>`;
-        b.addEventListener("click", () => {
-          const cur = [...settings.current.charms];
-          const i = cur.indexOf(ch.id);
-          if (i >= 0) cur.splice(i, 1);
-          else {
-            if (cur.length >= 3) { toast.show("three charms on the rail is plenty"); return; }
-            cur.push(ch.id);
-          }
-          updateSetting("charms", cur);
-        });
-        peg.appendChild(b);
-      }
-    }
 
     segButtons("set-font", [{ id: "typewriter", label: "Typewriter" }, { id: "serif", label: "Serif" }], "font");
-    segButtons("set-curve", [{ id: "flat", label: "Flat" }, { id: "curved", label: "Curved" }], "curve");
-    segButtons("set-margin", [{ id: "narrow", label: "Narrow" }, { id: "normal", label: "Normal" }, { id: "wide", label: "Wide" }], "margin");
-    segButtons("set-garden-style", [{ id: "meadow", label: "Meadow" }, { id: "autumn", label: "Autumn" }, { id: "night", label: "Night" }], "gardenStyle");
-    segButtons("set-painted", [{ id: "none", label: "None" }, { id: "indigo", label: "Indigo" }, { id: "clay", label: "Clay" }, { id: "sage", label: "Sage" }, { id: "ochre", label: "Ochre" }], "painted");
-    segButtons("set-mark", [{ id: "none", label: "None" }, { id: "emboss", label: "Embossed" }, { id: "stamp", label: "Postmark" }, { id: "flower", label: "Flower" }], "mark");
     segButtons("set-ink", [{ id: "fresh", label: "Fresh" }, { id: "seasoned", label: "Seasoned" }, { id: "worn", label: "Worn" }, { id: "clean", label: "Clean" }], "ink");
-    segButtons("set-rail-finish", [{ id: "iron", label: "Iron" }, { id: "brass", label: "Brass" }, { id: "copper", label: "Copper" }], "railFinish");
-    segButtons("set-rail-ends", [{ id: "ball", label: "Ball" }, { id: "acorn", label: "Acorn" }, { id: "flower", label: "Flower" }], "railEnds");
-    segButtons("set-charm-link", [{ id: "chain", label: "Chain" }, { id: "cord", label: "Cord" }], "charmLink");
+    segButtons("set-margin", [{ id: "narrow", label: "Narrow" }, { id: "normal", label: "Normal" }, { id: "wide", label: "Wide" }], "margin");
     segButtons("set-sound-style", [{ id: "classic", label: "Typebar" }, { id: "soft", label: "Soft" }, { id: "wooden", label: "Wooden" }], "soundVoice");
     segButtons("set-corrections", [{ id: "clean", label: "Clean erase" }, { id: "crossed", label: "Crossed out" }], "corrections");
 
-    /* sound style has a second home in the Sound engine */
     const soundBox = $("set-sound-style");
     if (soundBox) {
       soundBox.addEventListener("click", () => {
@@ -1360,89 +1501,42 @@
       input.addEventListener("input", () => updateSetting(s.key, parseFloat(input.value)));
     }
 
-    const gardenSwitch = $("set-garden");
-    if (gardenSwitch) gardenSwitch.addEventListener("click", () => updateSetting("garden", !settings.current.garden));
-
-    const search = $("studio-search");
-    if (search) {
-      search.addEventListener("input", () => {
-        const q = search.value.trim().toLowerCase();
-        document.querySelectorAll(".studio .studio-section").forEach((sec) => {
-          sec.classList.toggle("settings-hidden", !!q && !sec.textContent.toLowerCase().includes(q));
-        });
-      });
-    }
-
-    const dayBtn = $("preview-day"), nightBtn = $("preview-night"), preview = $("studio-preview");
-    if (dayBtn && nightBtn && preview) {
-      const setPreview = (mode) => {
-        preview.dataset.preview = mode;
-        dayBtn.setAttribute("aria-pressed", String(mode === "day"));
-        nightBtn.setAttribute("aria-pressed", String(mode === "night"));
-      };
-      dayBtn.addEventListener("click", () => setPreview("day"));
-      nightBtn.addEventListener("click", () => setPreview("night"));
-    }
-
-    /* give the preview rail a charms container to mirror */
-    const previewRail = document.querySelector(".studio-preview .rail");
-    if (previewRail && !previewRail.querySelector(".rail-charms")) {
-      const d = document.createElement("div");
-      d.className = "rail-charms";
-      previewRail.appendChild(d);
-    }
+    const duskSwitch = $("set-dusk");
+    if (duskSwitch) duskSwitch.addEventListener("click", () => setDusk(!settings.current.dusk));
   }
 
   function refreshStudio() {
     const s = settings.current;
     if (!s) return;
     refreshSeg("set-font", s.font);
-    refreshSeg("set-curve", s.curve);
-    refreshSeg("set-margin", s.margin);
-    refreshSeg("set-garden-style", s.gardenStyle);
-    refreshSeg("set-painted", s.painted);
-    refreshSeg("set-mark", s.mark);
     refreshSeg("set-ink", s.ink);
-    refreshSeg("set-rail-finish", s.railFinish);
-    refreshSeg("set-rail-ends", s.railEnds);
-    refreshSeg("set-charm-link", s.charmLink);
+    refreshSeg("set-margin", s.margin);
     refreshSeg("set-sound-style", s.soundVoice);
     refreshSeg("set-corrections", s.corrections);
 
-    const grid = $("set-shape");
-    if (grid) grid.querySelectorAll(".shape-option").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.value === s.capsuleShape)));
-    const colours = $("set-colour");
-    if (colours) {
-      colours.querySelectorAll(".swatch").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.value === s.capsuleColor)));
-      const found = CAPSULE_COLOURS.find((c) => c.id === s.capsuleColor);
-      const nameEl = $("set-colour-name");
-      if (nameEl && found) nameEl.textContent = found.name;
-    }
+    const finishes = $("set-finish");
+    if (finishes) finishes.querySelectorAll(".finish-option").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.value === s.finish)));
     const papers = $("set-paper");
     if (papers) papers.querySelectorAll(".swatch").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.value === s.paper)));
 
-    const peg = $("set-charms");
-    if (peg) peg.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String((s.charms || []).includes(b.dataset.value))));
-
-    const gardenSwitch = $("set-garden");
-    if (gardenSwitch) gardenSwitch.setAttribute("aria-checked", String(!!s.garden));
+    const duskSwitch = $("set-dusk");
+    if (duskSwitch) duskSwitch.setAttribute("aria-checked", String(!!s.dusk));
+    const dstate = $("set-dusk-state");
+    if (dstate) dstate.textContent = s.dusk ? "on" : "off";
 
     for (const sl of SLIDERS) {
       const input = $(sl.id), out = $(sl.out);
       if (input) input.value = String(s[sl.key]);
       if (out) out.textContent = sl.fmt(s[sl.key]);
     }
-    const lstate = $("set-lamp-state");
-    if (lstate) lstate.textContent = s.lamp ? "on" : "off";
-    const lm = $("lamp-controls");
-    if (lm) lm.classList.toggle("lamp-controls-off", !s.lamp);
   }
 
   function toggleSound() {
     if (!window.Sound) return;
     const on = Sound.toggle();
+    machine.setSoundLight(on);
     document.documentElement.classList.toggle("sound-on", on);
-    document.querySelectorAll("#sound-toggle, #quick-sound").forEach((b) => b.setAttribute("aria-pressed", String(on)));
+    document.querySelectorAll("#sound-toggle").forEach((b) => b.setAttribute("aria-pressed", String(on)));
     if (on) Sound.play("page");
   }
 
@@ -1450,21 +1544,45 @@
      14. Events
      ─────────────────────────────────────────────────────────────── */
 
-  editor.el.addEventListener("input", () => {
+  /* The hot path: strikes fire from the real input delta, after the
+     character lands — never from keydown guesses. */
+  editor.el.addEventListener("input", (e) => {
+    const len = machine.editorTextLength();
+    const delta = len - machine.prevLen;
+    machine.prevLen = len;
+    let struck = "";
+    if (delta === 1) {
+      if (e.inputType === "insertParagraph" || e.inputType === "insertLineBreak") {
+        if (window.Sound) Sound.play("carriage");
+      } else {
+        const abs = machine.caretAbs();
+        const ch = machine.charBeforeCaret(abs);
+        if (ch === " ") {
+          if (window.Sound) Sound.play("space");
+          machine.hammerStrike();
+        } else if (ch) {
+          if (window.Sound) Sound.play("key");
+          machine.hammerStrike();
+          struck = ch;
+        }
+      }
+    } else if (delta > 1) {
+      if (window.Sound) Sound.play("key");
+      machine.hammerStrike();
+    } else if (delta < 0) {
+      if (window.Sound) Sound.play("back");
+    }
     editor.scheduleSave();
     updateCount();
-    const rf = pendingReturnX;
-    pendingReturnX = null;
-    machine.update(rf != null ? { returnFrom: rf } : {});
+    updateDuskFocus();
+    const pos = machine.updateCaret(true, true);
+    if (struck && pos) machine.ghost(struck, pos.x, pos.y);
   });
 
   editor.el.addEventListener("keydown", (e) => {
     if (editor.el.contentEditable === "false") return;
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
-      if (editor.charCount() >= CHAR_LIMIT) { limitToast(); return; }
-      if (window.Sound) Sound.play("return");
-      pendingReturnX = machine.x;
       try {
         document.execCommand("defaultParagraphSeparator", false, "p");
         document.execCommand("insertParagraph", false);
@@ -1474,48 +1592,23 @@
       return;
     }
     if (e.key === "Backspace" && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      if (window.Sound) Sound.play("back");
-      machine.strike(true);
       if (settings.current.corrections === "crossed" && crossOutPreviousChar()) {
         e.preventDefault();
+        if (window.Sound) Sound.play("back");
+        machine.prevLen = machine.editorTextLength();
         editor.scheduleSave();
         updateCount();
+        updateDuskFocus();
         machine.schedule();
         return;
       }
-      return;
-    }
-    if (e.key === " ") {
-      if (editor.charCount() >= CHAR_LIMIT) { e.preventDefault(); limitToast(); return; }
-      if (window.Sound) Sound.play("space");
-      machine.strike(false);
-      return;
-    }
-    if (e.key && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      if (editor.charCount() >= CHAR_LIMIT) { e.preventDefault(); limitToast(); return; }
-      if (window.Sound) Sound.play("key");
-      machine.strike(false);
-    }
-  });
-
-  editor.el.addEventListener("beforeinput", (e) => {
-    if (editor.el.contentEditable === "false") return;
-    if (e.inputType && e.inputType.indexOf("insert") === 0 && editor.charCount() >= CHAR_LIMIT) {
-      e.preventDefault();
-      limitToast();
     }
   });
 
   editor.el.addEventListener("paste", (e) => {
     e.preventDefault();
-    let raw = (e.clipboardData.getData("text/plain") || "").replace(/\r\n/g, "\n");
+    const raw = (e.clipboardData.getData("text/plain") || "").replace(/\r\n/g, "\n");
     if (!raw) return;
-    const room = Math.max(0, CHAR_LIMIT - editor.charCount());
-    if (room === 0) { limitToast(); return; }
-    if (raw.length > room) {
-      raw = raw.slice(0, room);
-      limitToast();
-    }
     if (!raw.includes("\n")) {
       document.execCommand("insertText", false, raw);
       return;
@@ -1534,18 +1627,40 @@
     const sel = window.getSelection();
     if (sel && sel.rangeCount) {
       const a = sel.getRangeAt(0).startContainer;
-      if (a === editor.el || editor.el.contains(a)) machine.schedule();
+      if (a === editor.el || editor.el.contains(a)) {
+        machine.schedule();
+        updateDuskFocus();
+      }
     }
   });
-  editor.el.addEventListener("focus", () => machine.schedule());
+  editor.el.addEventListener("focus", () => {
+    machine.schedule();
+    setTimeout(() => machine.railIntoView(), 750);
+  });
+  if (machine.scrollEl) {
+    machine.scrollEl.addEventListener("wheel", () => { machine.lastUserScroll = Date.now(); }, { passive: true });
+    machine.scrollEl.addEventListener("touchmove", () => { machine.lastUserScroll = Date.now(); }, { passive: true });
+  }
+  window.addEventListener("scroll", () => { machine.lastWindowScroll = Date.now(); }, { passive: true });
   window.addEventListener("resize", () => machine.schedule());
 
-  /* long-press the capsule: lamplight, the Platen way */
+  if (window.visualViewport) {
+    const vv = window.visualViewport;
+    vv.addEventListener("resize", () => {
+      const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+      document.body.classList.toggle("kb-open", kb > 160);
+      if (kb > 120 && document.activeElement === editor.el) {
+        setTimeout(() => machine.railIntoView(), 60);
+      }
+    });
+  }
+
+  /* long-press the capsule: dusk */
   let lpTimer = null, lpAt = 0;
   if (machine.capsule) {
     machine.capsule.addEventListener("pointerdown", () => {
       clearTimeout(lpTimer);
-      lpTimer = setTimeout(() => { lpAt = Date.now(); setLamp(!settings.current.lamp); }, 480);
+      lpTimer = setTimeout(() => { lpAt = Date.now(); setDusk(!settings.current.dusk); }, 480);
     });
     ["pointerup", "pointerleave", "pointercancel"].forEach((ev) =>
       machine.capsule.addEventListener(ev, () => { clearTimeout(lpTimer); lpTimer = null; })
@@ -1614,7 +1729,7 @@
   }
 
   const lampBtn = $("lamp-toggle");
-  if (lampBtn) lampBtn.addEventListener("click", () => setLamp(!settings.current.lamp));
+  if (lampBtn) lampBtn.addEventListener("click", () => setDusk(!settings.current.dusk));
 
   if (studio.toggleBtn) studio.toggleBtn.addEventListener("click", () => (studio.isOpen() ? studio.close() : studio.open()));
   if (studio.closeBtn) studio.closeBtn.addEventListener("click", () => studio.close());
@@ -1622,19 +1737,6 @@
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && studio.isOpen()) studio.close();
   });
-
-  const quickPaper = $("quick-paper"), quickRibbon = $("quick-ribbon"), quickLamp = $("quick-lamp"), quickSound = $("quick-sound");
-  if (quickPaper) quickPaper.addEventListener("click", () => studio.scrollToId("studio-paper"));
-  if (quickRibbon) quickRibbon.addEventListener("click", () => studio.scrollToId("studio-ink"));
-  if (quickLamp) quickLamp.addEventListener("click", () => setLamp(!settings.current.lamp));
-  if (quickSound) quickSound.addEventListener("click", toggleSound);
-
-  if (window.visualViewport) {
-    const vv = window.visualViewport;
-    vv.addEventListener("resize", () => {
-      document.body.classList.toggle("kb-open", window.innerHeight - vv.height > 160);
-    });
-  }
 
   window.addEventListener("beforeunload", () => {
     if (views.current === "today") editor.saveNow();
@@ -1650,7 +1752,7 @@
     });
   }
 
-  /* ───────────────────────────────────────────────────────────────
+/* ───────────────────────────────────────────────────────────────
      15. Boot
      ─────────────────────────────────────────────────────────────── */
 
@@ -1660,8 +1762,9 @@
     Sound.boot();
     if (Sound.getVoice) settings.current.soundVoice = Sound.getVoice();
     if (Sound.isEnabled()) {
+      machine.setSoundLight(true);
       document.documentElement.classList.add("sound-on");
-      document.querySelectorAll("#sound-toggle, #quick-sound").forEach((b) => b.setAttribute("aria-pressed", "true"));
+      document.querySelectorAll("#sound-toggle").forEach((b) => b.setAttribute("aria-pressed", "true"));
     }
   }
 
@@ -1674,7 +1777,7 @@
     document.documentElement.classList.add("arriving");
     setTimeout(() => {
       document.documentElement.classList.remove("pre-arrival", "arriving");
-      machine.update();
+      machine.schedule();
     }, 1000);
   } else {
     document.documentElement.classList.remove("pre-arrival");

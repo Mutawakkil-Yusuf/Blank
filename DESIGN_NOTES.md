@@ -1,90 +1,118 @@
-# Blank × Platen — design notes
+# Blank, typed — design notes
 
-Blank grew a typewriter. This file records what was studied, what was
-recreated, and what was deliberately left behind, so the "why" survives
-the code.
+Blank grew a typewriter, then stepped back from the first version.
+This file records the two studies behind the machine, what was kept,
+what was cut, and why — so the reasoning survives the code.
 
-## The study
+## Study 1: Platen — Paper & Ink (the look)
 
-Source: **Platen — Paper & Ink** on the App Store (by Jerry Munyoka
-Nkongolo / Rafikki Studio, released 17 Sep 2026, v1.3.17 at study time),
-its store description and its eight promotional screenshots (iPhone and
-iPad). No Platen code, binary, artwork or copy was used — every feature
-below was reimplemented in Blank's own vanilla HTML/CSS/JS.
+Platen's App Store listing and screenshots (iPhone/iPad/icon) taught us
+the vocabulary: a dark rail across the sheet, a pill capsule riding it
+to the caret, a T-hammer striking each letter, textured paper,
+distressed typewriter ink, a lamp cone at night, and a "Capsule & rail"
+studio with shapes, colours, charms, seasonal packs and garden paper.
 
-What the screenshots show, precisely:
+The first Blank build copied that vocabulary almost whole. It worked,
+and it was too close — a customization shop wearing a diary's clothes.
 
-- **The machine.** A dark horizontal rail spans the sheet edge to edge.
-  A pill-shaped **capsule** rides the rail, centred on the current caret.
-  A small T-shaped **hammer** rises from the capsule top to the letter
-  being written. The capsule carries a red ribbon window and three
-  indicator dots. On the app icon the word "platen" is typed above the
-  rail, ending right where the hammer points.
-- **The sheet.** Textured cream paper with strongly rounded top corners,
-  like a sheet fed into the machine. Type is a distressed monospace.
-  The current line sits just above the rail.
-- **Night.** A lamp beam cones upward from the hammer point, lighting
-  the current line and the lines above; everything else falls dark.
-  Sliders read *Intensity 150% · Spread 112° · Reach 120%*.
-- **Capsule & rail studio.** Shape grid (Classic, Voxel, Volcanic rock,
-  Sea glass, Meteor, Saddle leather…), a colour row (cream, orange,
-  terracotta, sage, blue, charcoal, mustard, burgundy, plum, teal, pink,
-  lime), seasonal and "Crafts of the World" finishes (Halloween,
-  Día de Muertos, Japan, Italy, Peru), tabs for Capsule / Rail / Paper,
-  and a Day/Night preview toggle.
-- **Around the writing.** A character count (`62 / 3 000`), a lamp
-  button at the sheet's lower right, a glass quick bar (paper, ribbon,
-  lamp, sound), a Box for organising notes with dividers, charms hung
-  from the rail, garden-edged paper, and an embossed paper mark.
+## Study 2: Snailmate (the physics)
 
-## Recreated in Blank
+Snailmate's engine (`useTypewriterEngine.ts`, `Desk.tsx`, `styles.css`,
+`lib/sound.ts`) is where the *motion* lessons came from. Its machine
+feels right for structural reasons, not styling:
 
-| Platen | Blank |
-|---|---|
-| Textured paper, flat/curved | Sheet texture (generated SVG grain), curved shading toggle |
-| Imperfect ink, darkness | Fresh / Seasoned / Worn / Clean presets + darkness slider |
-| Capsule follows words | Caret-tracked capsule + hammer strike animation, carriage-return glide on Enter |
-| Mechanical sounds | Synthesized typebar strikes (pitch-drifted), space thump, backspace click, bell + carriage zip; three voices (Typebar / Soft / Wooden) |
-| Crossed-out or clean corrections | Setting; crossed-out strikes letters instead of deleting |
-| Long-press capsule → lamp | Hold the capsule (or lamp buttons); warmth / intensity / spread / reach sliders, beam from the hammer |
-| Search, monthly groups, Recently Deleted | History search, month groups, discard → Recently Deleted → restore |
-| Export a backup | Full JSON backup (pages, trash, dividers, settings) + restore |
-| Box with named dividers / flower tabs | Dividers with flower-dot chips; file today's page while writing; filter the box |
-| Glass quick bar | Fixed frosted bar: paper · ribbon · lamp · sound |
-| Embossed paper mark | None / embossed wordmark / postmark stamp / flower |
-| Charms on the rail, pegboard, chains & cords | Pegboard picker (key, leaf, star, moon, flower, heart), max three, hung from the rail on chain or cord |
-| Rail finishes & ends, painted margins, gardens | Iron/brass/copper rails, ball/acorn/flower ends, painted margin stripes, Meadow/Autumn/Night garden edges |
-| Capsule shapes & colours incl. packs | 15 shapes and 15 colours, packs included for free |
-| Find any setting with search | Studio settings search filters sections |
-| Print sheets A4 / Letter / A5 | PDF export page-size choice |
-| 3,000-character sheet | Enforced, with the `n / 3 000` count on the sheet |
+- **The rail never moves; the paper scrolls.** A fixed rail-wrap sits
+  at a set offset in the stage; the textarea scrolls internally
+  (210ms ease-out) so the caret line always parks just above the rail.
+- **The capsule grammatically glides.** Transform-only movement with a
+  spring curve (`.18s cubic-bezier(.3,1.35,.45,1)`), `will-change` —
+  no layout properties on the hot path.
+- **The hammer flicks up and back** (`rotate(-9deg)`, 100ms, origin at
+  its base) like a typebar rebounding — never down into the glyph.
+- **Strikes fire from the input delta**, when a character truly lands,
+  with a 3-layer sound (click + body + thunk) and a **margin bell**
+  that rings once per line near the right edge.
+- **Caret metrics come from a hidden mirror** sharing the editor's
+  exact font metrics — direct DOM writes, no measurement APIs fighting
+  the layout engine.
+- Corrections are a plain-text edit (combining stroke), which survives
+  mobile browsers that swallow `execCommand`.
 
-## Deliberately not copied
+One bug worth remembering: the scroll target is unreachable unless the
+editor's bottom padding is large enough (Snailmate uses 560px). With
+320px the browser clamps `scrollTop` below the target and the rail
+appears to "cross" lines. Ours uses 640px against a 620px-max stage.
 
-- **Purchases.** Platen Studio, packs, tips and commissioned charms are
-  paid; Blank is free, so every finish here is simply included. There
-  is no commission flow (the maker is you).
-- **iCloud sync.** Blank has no account and no server. The equivalent
-  is the portable backup file.
-- **Assets.** No Platen artwork, screenshots, sounds or text were
-  copied. The typewriter look is CSS and synthesized audio, drawn from
-  the study's facts, not its files.
+## Blank's own machine
+
+Physics converges (that's how typewriters work); identity must not.
+Platen is a customization toy. Snailmate is a postal ritual (seals,
+postmarks, scheduled letters, navy "S" capsule). Blank is a **quiet
+diary machine**, and everything visible was re-decided on those terms:
+
+- **Fixed rail, scrolling paper**, capsule springing along it — the
+  Snailmate stage, rebuilt in vanilla JS around Blank's contenteditable
+  (rich text, markdown export and print all preserved). The mirror is
+  a live clone of the editor's HTML, so bold/italic/lists measure the
+  same as they render.
+- **Ghost imprints** — an improvement over both studies: each landed
+  letter leaves a brief ink bloom that settles (scale/rotate/blur →
+  crisp, pooled spans, gone in 160ms). The glyph *arrives*; it doesn't
+  pop.
+- **Three finishes only** — Bone, Ink, Brass. Materials, not a shop.
+- **Three papers** — Diary Cream (Blank's original `#faf5ec`), Ruled,
+  Night Draft.
+- **Dusk instead of a lamp cone** — the sheet dims and every paragraph
+  except the caret's falls quiet. Focus behaviour, not a spotlight.
+  Toggle with the moon button or by pressing and holding the capsule.
+- **Indicator lamps with jobs** (no stagnant decoration):
+  - *Green* — save state: solid when saved, pulsing while a stroke is
+    unsaved, blinking red when storage fails.
+  - *Red* — margin bell: glowing inside the bell zone, flashing as
+    the bell rings.
+  - *Warm* — sound live pilot.
+  A legend in the machine panel names them. The ribbon window also
+  deepens with the ink-darkness setting.
+- **The closing seal** — "done for today" presses a circular date
+  stamp into the foot of the sheet (overshoot scale-in + thud). It
+  stays on kept pages. Blank's own ritual, where Snailmate has
+  postmarks and Platen has nothing.
+- **No character cap.** Platen's 3,000-character sheet is a notes-app
+  constraint; a diary counts words and characters and keeps going.
+
+### Cut after the first version
+
+Capsule shapes (15) and colours (15), charms/pegboard, garden edges,
+painted margins, embossed/postmark/flower sheet marks, lamp beam +
+its four sliders, the glass quick bar, settings search, Day/Night
+studio preview, and part names borrowed from Platen ("Studio",
+"Capsule & rail"). The panel is now just **The machine**: Ribbon,
+Capsule finish, Paper, Dusk, Sound, Corrections.
+
+### Deliberately never copied
+
+Platen's code, artwork, screenshots, sounds or copy — and its
+commerce (Studio, packs, tips, commissioned charms); iCloud-style
+sync (Blank's answer remains the portable backup file). Snailmate's
+engine was studied as a *pattern* and rewritten for a different
+editor model; no code was lifted.
 
 ## Kept from Blank, unchanged
 
-- One page a day; yesterday is read-only forever.
-- Everything in `localStorage` on the device; nothing leaves it.
-  Clearing browser data deletes everything (export, or back up first).
-- `⌘/Ctrl+B/I`, Enter = new paragraph, markdown + PDF export, PWA.
-- No framework, no build step, no dependencies beyond the fonts.
+One page a day; yesterday read-only forever; everything in
+`localStorage`; markdown + print export (A4/Letter/A5); PWA; no
+framework, no build step. Per-page settings snapshots mean kept
+pages reread in their original ribbon, paper and finish — legacy
+Platen-era snapshots migrate (volcanic/charcoal → Ink, mustard/brass
+rails → Brass, sky paper → Diary Cream, lamp → Dusk).
 
 ## Rules for this surface (the deliberate exception)
 
-Blank's flat-token look is suspended *only* on the sheet, because the
-machine is the product here. Colour still flows through the sheet
-tokens (`--sheet`, `--sheet-ink`, `--cap-c1/c2`). Texture is generated
-SVG noise, never a photographed asset. Motion stays under 300 ms
-except the carriage return (300 ms, the one allowed mechanical
-gesture), and `prefers-reduced-motion` stills the hammer, capsule
-glide and arrival. The dark theme dims the sheet rather than
-recolouring the machine.
+The machine's skeuomorphism is a documented exception to Blank's
+flat-token look, confined to the sheet. Colour still flows through
+tokens (`--sheet`, `--sheet-ink`); texture is generated SVG grain,
+never a photograph. Interface motion stays under 300ms; the capsule
+spring (180ms), hammer flick (110ms) and scroll (210ms) are
+mechanical, not decorative. `prefers-reduced-motion` stills the
+spring, hammer, ghost and scroll animation. The reading view hides
+the machine entirely — a kept page is paper, not a stage.
