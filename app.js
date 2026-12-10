@@ -593,15 +593,33 @@
       const maxX = Math.max(6, wrap.clientWidth - capW - 6);
       const tx = Math.min(maxX, Math.max(6, x + dx - capW / 2));
       this.aimHammer(x + dx, tx + capW / 2);
-      /* pointer jumps snap (the eye is already there); typing and the
-         carriage return glide on the spring */
+      /* Motion follows the gesture, not one spring for everything:
+         keystrokes track tightly (70ms, no overshoot), medium moves
+         keep a hint of spring, carriage throws (Enter / soft wrap)
+         travel fast with no bounce past the margin, and pointer
+         jumps snap (the eye is already there). */
       const dist = this._lastTx == null ? 0 : Math.abs(tx - this._lastTx);
+      const wrapReturn = this._lastY != null && (y - this._lastY) >= this.leading() * 0.8 && tx < (this._lastTx || 0) - 100;
       const snap = !this.capWarm || (this._pointerJump && dist > 90 && !this._returnGlide);
-      if (snap) capsule.style.transition = "none";
-      capsule.style.transform = `translate3d(${Math.round(tx)}px, -14px, 0)`;
-      if (snap) { void capsule.offsetWidth; capsule.style.transition = ""; }
+      if (snap) {
+        capsule.style.transition = "none";
+        capsule.style.transform = `translate3d(${Math.round(tx)}px, -14px, 0)`;
+        void capsule.offsetWidth;
+        capsule.style.transition = "";
+      } else {
+        let spec;
+        if (wrapReturn || this._returnGlide) spec = "transform 150ms cubic-bezier(.22,.9,.3,1)";
+        else if (dist <= 30) spec = "transform 70ms cubic-bezier(.2,.8,.3,1)";
+        else if (dist <= 180) spec = "transform 120ms cubic-bezier(.3,1.18,.45,1)";
+        else spec = "transform 160ms cubic-bezier(.22,.9,.3,1)";
+        capsule.style.transition = spec;
+        capsule.style.transform = `translate3d(${Math.round(tx)}px, -14px, 0)`;
+        const tok = (this._transTok = (this._transTok || 0) + 1);
+        setTimeout(() => { if (this._transTok === tok) capsule.style.transition = ""; }, 240);
+      }
       this.capWarm = true;
       this._lastTx = tx;
+      this._lastY = y;
       this._pointerJump = false;
       this._returnGlide = false;
       document.body.classList.add("machine-live");
@@ -2751,6 +2769,9 @@
 
   applySettings(settings.current);
   refreshStudio();
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => machine.schedule()).catch(() => {});
+  }
 
   views.go("today");
 
