@@ -77,6 +77,27 @@ diary machine**, and everything visible was re-decided on those terms:
   stamp into the foot of the sheet (overshoot scale-in + thud). It
   stays on kept pages. Blank's own ritual, where Snailmate has
   postmarks and Platen has nothing.
+- **Five ribbons, honestly measured** — Worn, Office, Elegant,
+  Letterpress and Hand. Each carries its own size/leading scale so the
+  mirror (and therefore the capsule) stays truthful in every hand;
+  the downloaded image is drawn per-glyph with seeded unevenness in
+  the page's own ribbon and ink preset.
+- **The seal is ink, not a dashed circle** — an SVG ring-and-arc-text
+  stamp, displacement-distressed so edges wobble like real ink on
+  paper, blue-black with multiply blending. The signature (three
+  hands) is pressed beside it on closed pages, in the app and in the
+  exported PNG.
+- **Native-feel mobile** — fixed app shell with an internal stage
+  scroll, bottom-sheet machine panel, custom menus/segmented
+  controls (no native `<select>` anywhere), custom range thumbs, no
+  tap highlights or blue selection, 16px inputs so nothing zooms,
+  hidden scrollbars, and an opt-in on-screen typewriter board that
+  types through the same engine with the phone keyboard suppressed.
+- **The carriage is grabbable** — drag the capsule to scrub the
+  caret through the current line (hammer ticking past each letter);
+  flick left at a line start for a carriage return. Hold still for
+  Dusk, as before.
+
 - **No character cap.** Platen's 3,000-character sheet is a notes-app
   constraint; a diary counts words and characters and keeps going.
 - **The slug guide is the cursor.** The native caret steps aside

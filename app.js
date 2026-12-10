@@ -48,10 +48,11 @@
             settings: parsed.settings || null,
             dividerId: parsed.dividerId || null,
             closedAt: parsed.closedAt || null,
+            stamp: parsed.stamp || null,
           };
         }
       } catch {}
-      return { html: raw, createdAt: null, updatedAt: null, settings: null, dividerId: null, closedAt: null };
+      return { html: raw, createdAt: null, updatedAt: null, settings: null, dividerId: null, closedAt: null, stamp: null };
     },
     write(key, entry) {
       try { localStorage.setItem(key, JSON.stringify(entry)); return true; } catch { return false; }
@@ -63,7 +64,7 @@
       const keys = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(prefix)) keys.push(k.slice(prefix.length)); } } catch {} return keys;
     },
   };
-  function emptyEntry() { return { html: "", createdAt: null, updatedAt: null, settings: null, dividerId: null, closedAt: null }; }
+  function emptyEntry() { return { html: "", createdAt: null, updatedAt: null, settings: null, dividerId: null, closedAt: null, stamp: null }; }
 
   function loadDividers() {
     try { const v = JSON.parse(localStorage.getItem(DIVIDERS_KEY) || "[]"); return Array.isArray(v) ? v : []; } catch { return []; }
@@ -277,10 +278,27 @@
   ];
 
   const DEFAULT_SETTINGS = {
-    paper: "cream", font: "typewriter", margin: "normal",
+    paper: "cream", font: "worn", margin: "normal",
     typeSize: 18, ink: "fresh", darkness: 92,
     finish: "bone", dusk: false,
     corrections: "clean", soundVoice: "classic",
+    signatureName: "", signatureFont: "greatvibes", typeKeys: false,
+  };
+  /* ribbon metrics: size/leading scale per hand, so every ribbon
+     keeps the mirror honest at the chosen type size */
+  const FONT_METRICS = {
+    worn: { scale: 1, leading: 1 },
+    office: { scale: 0.96, leading: 1 },
+    elegant: { scale: 1.04, leading: 0.97 },
+    letterpress: { scale: 1.12, leading: 1 },
+    hand: { scale: 1.45, leading: 1.08 },
+  };
+  const FONT_FAMILIES = {
+    worn: '"Special Elite", "Courier Prime", monospace',
+    office: '"Courier Prime", "Courier New", monospace',
+    elegant: '"Cutive Mono", "Courier New", monospace',
+    letterpress: '"IM Fell English", Georgia, serif',
+    hand: '"Caveat", cursive',
   };
 
   /* Older pages carry Platen-era settings (shapes, colours, lamp…).
@@ -290,7 +308,9 @@
     const s = { ...DEFAULT_SETTINGS };
     if (!raw || typeof raw !== "object") return s;
     if (PAPER_TINTS.some((p) => p.id === raw.paper)) s.paper = raw.paper;
-    if (["typewriter", "serif"].includes(raw.font)) s.font = raw.font;
+    if (["worn", "office", "elegant", "letterpress", "hand"].includes(raw.font)) s.font = raw.font;
+    else if (raw.font === "typewriter") s.font = "worn";
+    else if (raw.font === "serif") s.font = "letterpress";
     if (["narrow", "normal", "wide"].includes(raw.margin)) s.margin = raw.margin;
     if (typeof raw.typeSize === "number" && Number.isFinite(raw.typeSize)) s.typeSize = Math.min(22, Math.max(15, raw.typeSize));
     if (["fresh", "seasoned", "worn", "clean"].includes(raw.ink)) s.ink = raw.ink;
@@ -302,6 +322,9 @@
     else if (typeof raw.lamp === "boolean") s.dusk = raw.lamp;
     if (["clean", "crossed"].includes(raw.corrections)) s.corrections = raw.corrections;
     if (["classic", "soft", "wooden"].includes(raw.soundVoice)) s.soundVoice = raw.soundVoice;
+    if (typeof raw.signatureName === "string") s.signatureName = raw.signatureName.slice(0, 24);
+    if (["greatvibes", "caveat", "imfell"].includes(raw.signatureFont)) s.signatureFont = raw.signatureFont;
+    if (typeof raw.typeKeys === "boolean") s.typeKeys = raw.typeKeys;
     return s;
   }
 
@@ -330,8 +353,13 @@
     page.dataset.margin = s.margin;
     page.dataset.ink = s.ink;
     page.dataset.finish = s.finish;
-    page.style.setProperty("--type-size", `${s.typeSize / 16}rem`);
-    page.style.setProperty("--leading", `${Math.round(s.typeSize * 2.17)}px`);
+    const fm = FONT_METRICS[s.font] || FONT_METRICS.worn;
+    page.style.setProperty("--type-size", `${(s.typeSize * fm.scale) / 16}rem`);
+    page.style.setProperty("--leading", `${Math.round(s.typeSize * 2.17 * fm.leading)}px`);
+    page.dataset.sigfont = s.signatureFont;
+    document.body.classList.toggle("typekeys-on", !!s.typeKeys);
+    const tkBox = $("type-keys");
+    if (tkBox) tkBox.hidden = !s.typeKeys;
     page.style.setProperty("--ink-alpha", String(Math.min(1, Math.max(0.4, s.darkness / 100))));
     page.classList.toggle("dusk-on", !!s.dusk);
 
@@ -549,7 +577,7 @@
       if (this.raf) return;
       this.raf = requestAnimationFrame(() => { this.raf = 0; this.updateCaret(true, false); });
     },
-    updateCaret(withScroll = true, ringBell = false) {
+    updateCaret(withScroll = true, ringBell = false, opts = {}) {
       const scrollEl = this.scrollEl, stage = this.stage, wrap = this.railWrap, capsule = this.capsule;
       if (!scrollEl || !stage || !wrap || !capsule || !this.mirror) return null;
       if (!stage.clientWidth) return null; /* hidden view */
@@ -586,18 +614,24 @@
         if (window.Sound) Sound.play("bell");
         this.flashMargin();
       }
-      if (withScroll) this.scrollToCaret(y);
+      if (withScroll) this.scrollToCaret(y, !!opts.force);
       return { x, y, abs };
     },
     /* keep the caret line parked just above the fixed rail */
-    scrollToCaret(y) {
+    scrollToCaret(y, force = false) {
       const scrollEl = this.scrollEl, wrap = this.railWrap;
       if (!scrollEl || !wrap) return;
+      /* the paper stops where you left it: never yank the scroll when
+         the prompt is open, when you scrolled by hand, or when the
+         editor isn't the focused element (navigation, panel clicks) */
+      if (this._stampPromptOpen) return;
+      if (this._manualScroll && !force) return;
+      if (!force && document.activeElement && document.activeElement !== editor.el && document.activeElement !== document.body) return;
       const lh = this.leading();
       const want = wrap.offsetTop - lh - 26;
       const target = Math.max(0, y - want);
       if (Math.abs(scrollEl.scrollTop - target) <= 2) return;
-      if (Date.now() - this.lastUserScroll < 2000) return;
+      if (!force && Date.now() - this.lastUserScroll < 2000) return;
       this.animateScrollTo(target);
     },
     animateScrollTo(target) {
@@ -656,6 +690,7 @@
        then settles back to the caret. Mouse only, only while focused,
        never while typing or dragging. */
     hoverTo(contentX) {
+      if (this._dragging) return;
       const wrap = this.railWrap, capsule = this.capsule;
       if (!wrap || !capsule) return;
       if (document.activeElement !== editor.el) return;
@@ -770,7 +805,9 @@
       /* past pages keep the setup they were written with; today uses the live setup */
       if (readonly && entry.settings) applySettings(entry.settings);
       else applySettings(settings.current);
+      if (!readonly && settings.current.typeKeys && window.innerWidth <= 860) this.el.contentEditable = "false";
       if (machine.scrollEl) machine.scrollEl.scrollTop = 0;
+      machine._manualScroll = false;
       /* park the caret at the end, ready to continue (Snailmate does the same) */
       try {
         const atEnd = document.createRange();
@@ -786,7 +823,7 @@
       refreshDateStamp(key, entry);
       updateDuskFocus();
       machine.resetTracking();
-      requestAnimationFrame(() => machine.updateCaret(true, false));
+      requestAnimationFrame(() => machine.updateCaret(true, false, { force: true }));
     },
     isEmpty() { return this.el.textContent.trim().length === 0; },
     charCount() {
@@ -796,9 +833,11 @@
     refreshEmptyState() { this.page.classList.toggle("has-content", !this.isEmpty()); },
     refreshChrome() {
       const empty = this.isEmpty();
-      const discard = $("discard-day"), wrap = $("today-divider-wrap");
-      if (discard) discard.hidden = empty || this.el.contentEditable === "false";
-      if (wrap) wrap.classList.toggle("visible", !empty && this.el.contentEditable !== "false");
+      const discard = $("discard-day"), wrap = $("today-divider-wrap"), img = $("image-btn");
+      const editable = this.el.contentEditable !== "false" || settings.current.typeKeys;
+      if (discard) discard.hidden = empty || !editable;
+      if (img) img.hidden = discard ? discard.hidden : empty;
+      if (wrap) wrap.classList.toggle("visible", !empty && editable);
     },
     scheduleSave() {
       this.refreshEmptyState();
@@ -811,7 +850,7 @@
     },
     saveNow() {
       if (this.currentKey !== dates.todayKey()) return;
-      if (this.el.contentEditable === "false") return;
+      if (this.el.contentEditable === "false" && !settings.current.typeKeys) return;
       const key = KEY_PREFIX + this.currentKey;
       if (this.isEmpty()) {
         const ok = storage.remove(key);
@@ -826,6 +865,7 @@
         settings: settings.snapshot(),
         dividerId: this.dividerId || null,
         closedAt: this.closedAt || existing.closedAt || null,
+        stamp: this._stampForSave !== undefined ? this._stampForSave : (existing.stamp || null),
       };
       const ok = storage.write(key, entry);
       if (ok) { saveStatus.show(); closeDay.schedule(); }
@@ -860,7 +900,96 @@
       sel.addRange(range);
       machine.schedule();
     },
-    hasSelection() { const sel = window.getSelection(); return sel && sel.toString().length > 0; }
+    hasSelection() { const sel = window.getSelection(); return sel && sel.toString().length > 0; },
+    /* Resolve a segmented caret index to a DOM position. */
+    resolveSegmented(abs) {
+      const kids = this.el.childNodes;
+      let start = 0;
+      for (let i = 0; i < kids.length; i++) {
+        const seg = kids[i];
+        const len = (seg.textContent || "").length;
+        if (abs <= start + len || i === kids.length - 1) {
+          const local = Math.min(len, Math.max(0, abs - start));
+          if (seg.nodeType === 3) return { node: seg, offset: local };
+          const walker = document.createTreeWalker(seg, NodeFilter.SHOW_TEXT);
+          let acc = 0, n;
+          while ((n = walker.nextNode())) {
+            if (local <= acc + n.nodeValue.length) return { node: n, offset: local - acc };
+            acc += n.nodeValue.length;
+          }
+          return { node: seg, offset: 0, empty: true };
+        }
+        start += len + 1;
+      }
+      return { node: this.el, offset: 0, empty: true };
+    },
+    setCaretAbs(abs) {
+      const pos = this.resolveSegmented(abs);
+      const range = document.createRange();
+      range.setStart(pos.node, pos.offset);
+      range.collapse(true);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      return pos;
+    },
+    /* Programmatic typing (typewriter keys, carriage lever): same
+       engine path as physical typing — insert, then the input event
+       drives hammer, sound, ghost and saves. */
+    insertTextAtCaret(text) {
+      const sel = window.getSelection();
+      if (!sel || !sel.rangeCount || !this.el.contains(sel.getRangeAt(0).startContainer)) this.focusAtEnd();
+      const range0 = window.getSelection().getRangeAt(0);
+      if (!range0.collapsed) range0.deleteContents();
+      const abs = machine.caretAbs();
+      const pos = this.resolveSegmented(abs);
+      const range = document.createRange();
+      range.setStart(pos.node, pos.offset);
+      range.collapse(true);
+      const tn = document.createTextNode(text);
+      range.insertNode(tn);
+      const after = document.createRange();
+      after.setStart(tn, tn.length);
+      after.collapse(true);
+      const sel2 = window.getSelection();
+      sel2.removeAllRanges(); sel2.addRange(after);
+      if (text === "\n") machine._returnGlide = true;
+      this.el.dispatchEvent(new InputEvent("input", {
+        bubbles: true,
+        inputType: text === "\n" ? "insertParagraph" : "insertText",
+        data: text === "\n" ? null : text,
+      }));
+    },
+    backspaceAtCaret() {
+      const sel = window.getSelection();
+      if (!sel || !sel.rangeCount) return;
+      const range = sel.getRangeAt(0);
+      if (!this.el.contains(range.startContainer)) return;
+      if (!range.collapsed) {
+        range.deleteContents();
+        this.el.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "deleteContentBackward" }));
+        return;
+      }
+      const seg = machine.caretSegment();
+      if (!seg || seg.abs <= 0) return;
+      if (settings.current.corrections === "crossed" && seg.local > 0 && crossOutPreviousChar()) {
+        machine.prevLen = machine.editorTextLength();
+        this.scheduleSave();
+        updateCount();
+        machine.schedule();
+        return;
+      }
+      const a1 = this.resolveSegmented(seg.abs - 1);
+      const a2 = this.resolveSegmented(seg.abs);
+      const del = document.createRange();
+      try { del.setStart(a1.node, a1.offset); del.setEnd(a2.node, a2.offset); } catch { return; }
+      del.deleteContents();
+      const caret = document.createRange();
+      caret.setStart(a1.node, a1.offset);
+      caret.collapse(true);
+      sel.removeAllRanges(); sel.addRange(caret);
+      this.el.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "deleteContentBackward" }));
+    },
   };
 
   /* Plain text with block boundaries preserved: innerText merges a
@@ -888,25 +1017,221 @@
 
   /* The closing seal: a past page, or a today page you have closed,
      carries its date stamped at the foot of the sheet. */
+  const STAMP_INKS = { inkblue: "#31415f", cardinal: "#8e2f26", sepia: "#6b4a2b" };
+
+  function stampTexts(key) {
+    const d = parseKey(key);
+    return {
+      day: String(d.getDate()),
+      mon: `${d.toLocaleDateString("en-US", { month: "short" })} ${d.getFullYear()}`.toUpperCase(),
+      full: d.toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" }),
+    };
+  }
+
+  function stampKindFor(entry, key) {
+    if (!entry || !entry.html || !entry.html.trim()) return "none";
+    const closed = !!entry.closedAt || key !== dates.todayKey();
+    if (!closed) return "none";
+    const style = entry.stamp && entry.stamp.style;
+    if (style === "none") return "none";
+    if (["seal", "filed", "signed"].includes(style)) return style;
+    return "seal"; /* legacy closed pages keep their seal */
+  }
+
+  function applyStampInk(el, stamp) {
+    if (el) el.style.color = STAMP_INKS[(stamp && stamp.ink) || "inkblue"] || STAMP_INKS.inkblue;
+  }
+
   function refreshDateStamp(key, entry) {
-    const stamp = $("date-stamp"), label = $("date-stamp-date");
-    if (!stamp || !label) return;
-    const has = !!(entry && entry.html && entry.html.trim());
-    const closed = !!(entry && entry.closedAt) || key !== dates.todayKey();
-    const show = has && closed;
-    stamp.hidden = !show;
-    if (show) {
-      label.textContent = parseKey(key).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" });
+    const stampEl = $("date-stamp"), filedEl = $("filed-stamp");
+    if (!stampEl) return;
+    const kind = stampKindFor(entry, key);
+    const stamp = (entry && entry.stamp) || {};
+    const { day, mon } = stampTexts(key);
+
+    stampEl.hidden = kind !== "seal";
+    if (kind === "seal") {
+      applyStampInk(stampEl, stamp);
+      const dayEl = $("stamp-day"), monEl = $("stamp-mon");
+      if (dayEl) dayEl.textContent = day;
+      if (monEl) monEl.textContent = mon;
+      const arc = document.querySelector(".stamp-arc-text textPath");
+      if (arc) {
+        const label = (stamp.text || "BLANK").toUpperCase();
+        arc.textContent = `${label} · PAGE CLOSED · ${label} · PAGE CLOSED · `;
+      }
+    }
+    if (filedEl) {
+      filedEl.hidden = kind !== "filed";
+      if (kind === "filed") {
+        applyStampInk(filedEl, stamp);
+        const ft = $("filed-text"), fd = $("filed-date");
+        if (ft) ft.textContent = (stamp.text || "FILED").toUpperCase();
+        if (fd) fd.textContent = stampTexts(key).full.toUpperCase();
+      }
+    }
+    refreshSignature(key, entry);
+  }
+
+  function refreshSignature(key, entry, active) {
+    const wrap = $("signature"), nameEl = $("signature-name");
+    if (!wrap || !nameEl) return;
+    const s = active || settings.current;
+    const stamp = entry && entry.stamp;
+    let name = (entry && entry.settings && typeof entry.settings.signatureName === "string" && entry.settings.signatureName)
+      ? entry.settings.signatureName
+      : s.signatureName;
+    if (stamp && stamp.style === "signed" && stamp.text) name = stamp.text;
+    const kind = stampKindFor(entry, key);
+    const show = !!name && kind !== "none";
+    wrap.hidden = !show;
+    if (show) nameEl.textContent = name;
+    wrap.classList.toggle("stamp-signed-big", kind === "signed");
+  }
+
+  function pressDateStamp(key, stamp) {
+    const kind = (stamp && stamp.style) || "seal";
+    const { day, mon } = stampTexts(key);
+    const sealEl = $("date-stamp"), filedEl = $("filed-stamp"), sigEl = $("signature");
+    if (kind === "seal") {
+      applyStampInk(sealEl, stamp);
+      const dayEl = $("stamp-day"), monEl = $("stamp-mon");
+      if (dayEl) dayEl.textContent = day;
+      if (monEl) monEl.textContent = mon;
+      const arc = document.querySelector(".stamp-arc-text textPath");
+      if (arc) arc.textContent = `${((stamp && stamp.text) || "BLANK").toUpperCase()} · PAGE CLOSED · ${((stamp && stamp.text) || "BLANK").toUpperCase()} · PAGE CLOSED · `;
+      sealEl.hidden = false;
+      sealEl.classList.remove("stamping"); void sealEl.offsetWidth; sealEl.classList.add("stamping");
+    } else if (kind === "filed") {
+      applyStampInk(filedEl, stamp);
+      const ft = $("filed-text"), fd = $("filed-date");
+      if (ft) ft.textContent = ((stamp && stamp.text) || "FILED").toUpperCase();
+      if (fd) fd.textContent = stampTexts(key).full.toUpperCase();
+      filedEl.hidden = false;
+      filedEl.classList.remove("stamping"); void filedEl.offsetWidth; filedEl.classList.add("stamping");
+    }
+    if (sigEl) {
+      const name = (kind === "signed" && stamp && stamp.text) || settings.current.signatureName;
+      if (name) {
+        const nameEl = $("signature-name");
+        if (nameEl) nameEl.textContent = name;
+        sigEl.hidden = false;
+        sigEl.classList.toggle("stamp-signed-big", kind === "signed");
+        sigEl.classList.remove("stamping"); void sigEl.offsetWidth; sigEl.classList.add("stamping");
+      }
     }
   }
-  function pressDateStamp(key) {
-    const stamp = $("date-stamp"), label = $("date-stamp-date");
-    if (!stamp || !label) return;
-    label.textContent = parseKey(key).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" });
-    stamp.hidden = false;
-    stamp.classList.remove("stamping");
-    void stamp.offsetWidth;
-    stamp.classList.add("stamping");
+
+  /* ── Stamp prompt: shown when the writing is done ── */
+  let stampChoice = { style: "seal", ink: "inkblue", text: "" };
+  let stampScrollFrozen = 0;
+
+  function syncStampSegs() {
+    document.querySelectorAll("#stamp-style-seg button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.stampStyle === stampChoice.style)));
+    document.querySelectorAll("#stamp-ink-seg button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.stampInk === stampChoice.ink)));
+  }
+
+  function renderStampPreview() {
+    const box = $("stamp-preview");
+    if (!box) return;
+    const ink = STAMP_INKS[stampChoice.ink] || STAMP_INKS.inkblue;
+    const { day, mon } = stampTexts(dates.todayKey());
+    const text = (stampChoice.text || "").trim();
+    if (stampChoice.style === "filed") {
+      box.innerHTML = `<div class="filed-stamp" style="position:relative;left:auto;bottom:auto;color:${ink}"><span class="filed-text">${escapeHTML((text || "FILED").toUpperCase())}</span><span class="filed-date">${escapeHTML(stampTexts(dates.todayKey()).full.toUpperCase())}</span></div>`;
+    } else if (stampChoice.style === "signed") {
+      box.innerHTML = `<div class="stamp-signed" style="color:${ink}">${escapeHTML(text || "Your signature")}</div>`;
+    } else {
+      const label = (text || "BLANK").toUpperCase();
+      box.innerHTML = `<div class="date-stamp" style="position:relative;left:auto;bottom:auto;color:${ink}">
+        <svg viewBox="0 0 120 120" aria-hidden="true">
+          <defs><path id="stamp-arc-pv" d="M60,60 m-43,0 a43,43 0 1,1 86,0 a43,43 0 1,1 -86,0"/>
+          <filter id="ink-distress-pv" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2.1" xChannelSelector="R" yChannelSelector="G"/></filter></defs>
+          <g filter="url(#ink-distress-pv)">
+            <circle class="stamp-ring-outer" cx="60" cy="60" r="54"/><circle class="stamp-ring-inner" cx="60" cy="60" r="40"/>
+            <text class="stamp-arc-text"><textPath href="#stamp-arc-pv" startOffset="1%">${escapeHTML(label)} &#183; PAGE CLOSED &#183; ${escapeHTML(label)} &#183; PAGE CLOSED &#183;</textPath></text>
+            <text class="stamp-day" x="60" y="66">${escapeHTML(day)}</text>
+            <text class="stamp-mon" x="60" y="83">${escapeHTML(mon)}</text>
+          </g>
+        </svg></div>`;
+    }
+  }
+
+  function openStampPrompt() {
+    const backdrop = $("stamp-backdrop"), prompt = $("stamp-prompt");
+    if (!backdrop || !prompt) return;
+    stampScrollFrozen = machine.scrollEl ? machine.scrollEl.scrollTop : 0;
+    machine._stampPromptOpen = true;
+    const divider = editor.dividerId ? dividerById(editor.dividerId) : null;
+    const defaultText = (divider && divider.name) || settings.current.signatureName || "BLANK";
+    stampChoice = { style: "seal", ink: "inkblue", text: defaultText };
+    const input = $("stamp-text");
+    if (input) input.value = defaultText;
+    syncStampSegs();
+    renderStampPreview();
+    backdrop.hidden = false;
+    prompt.hidden = false;
+    const apply = $("stamp-apply");
+    if (apply) apply.focus();
+  }
+
+  function closeStampPrompt() {
+    const backdrop = $("stamp-backdrop"), prompt = $("stamp-prompt");
+    if (backdrop) backdrop.hidden = true;
+    if (prompt) prompt.hidden = true;
+    machine._stampPromptOpen = false;
+  }
+
+  function wireStampPrompt() {
+    const styleSeg = $("stamp-style-seg"), inkSeg = $("stamp-ink-seg"), input = $("stamp-text");
+    if (styleSeg) styleSeg.addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-stamp-style]");
+      if (!b) return;
+      stampChoice.style = b.dataset.stampStyle;
+      syncStampSegs(); renderStampPreview();
+    });
+    if (inkSeg) inkSeg.addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-stamp-ink]");
+      if (!b) return;
+      stampChoice.ink = b.dataset.stampInk;
+      syncStampSegs(); renderStampPreview();
+    });
+    if (input) input.addEventListener("input", () => { stampChoice.text = input.value; renderStampPreview(); });
+
+    const cancel = $("stamp-cancel"), skip = $("stamp-skip"), apply = $("stamp-apply"), backdrop = $("stamp-backdrop");
+    if (cancel) cancel.addEventListener("click", () => {
+      closeStampPrompt();
+      requestAnimationFrame(() => {
+        if (machine.scrollEl) machine.scrollEl.scrollTop = stampScrollFrozen;
+        try { editor.el.focus({ preventScroll: true }); } catch { editor.el.focus(); }
+        if (machine.scrollEl) machine.scrollEl.scrollTop = stampScrollFrozen;
+        machine.schedule();
+      });
+    });
+    if (skip) skip.addEventListener("click", () => {
+      closeStampPrompt();
+      editor._stampForSave = { style: "none" };
+      editor.closedAt = new Date().toISOString();
+      editor.saveNow();
+      if (window.Sound) Sound.play("page");
+      toast.show("page closed");
+      setTimeout(() => views.go("history"), prefersReducedMotion() ? 60 : 250);
+    });
+    if (apply) apply.addEventListener("click", () => {
+      const stamp = { style: stampChoice.style, ink: stampChoice.ink, text: stampChoice.text.trim() };
+      closeStampPrompt();
+      editor._stampForSave = stamp;
+      editor.closedAt = new Date().toISOString();
+      editor.saveNow();
+      if (window.Sound) Sound.play("close");
+      pressDateStamp(dates.todayKey(), stamp);
+      toast.show("page stamped");
+      setTimeout(() => views.go("history"), prefersReducedMotion() ? 60 : 600);
+    });
+    if (backdrop) backdrop.addEventListener("click", () => {
+      closeStampPrompt();
+      if (machine.scrollEl) machine.scrollEl.scrollTop = stampScrollFrozen;
+    });
   }
 
   /* Crossed-out corrections: backspace strikes the letter through
@@ -1030,13 +1355,8 @@
     show() { this.el.hidden = false; requestAnimationFrame(() => this.el.classList.add("visible")); },
     hide() { this.el.classList.remove("visible"); clearTimeout(this.timer); setTimeout(() => { if (this.el) this.el.hidden = true; }, 500); },
     trigger() {
-      editor.closedAt = new Date().toISOString();
       editor.saveNow();
-      if (window.Sound) Sound.play("close");
-      pressDateStamp(dates.todayKey());
-      toast.show("page closed");
-      const wait = prefersReducedMotion() ? 60 : 560;
-      setTimeout(() => views.go("history"), wait);
+      openStampPrompt();
     }
   };
 
@@ -1048,12 +1368,30 @@
   let dividerFilter = null;
 
   function populateTodayDivider() {
-    const sel = $("today-divider");
-    if (!sel) return;
+    const btn = $("today-divider-btn"), menu = $("today-divider-menu"), label = $("today-divider-label");
+    if (!btn || !menu || !label) return;
     const list = loadDividers();
-    sel.innerHTML = `<option value="">no divider</option>` + list.map((d) =>
-      `<option value="${escapeHTML(d.id)}">${escapeHTML(d.name)}</option>`).join("");
-    sel.value = editor.dividerId || "";
+    const current = editor.dividerId ? dividerById(editor.dividerId) : null;
+    label.textContent = current ? current.name : "no divider";
+    menu.innerHTML = "";
+    const makeOpt = (id, name, color) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "menu-opt";
+      b.dataset.dividerId = id || "";
+      b.setAttribute("role", "option");
+      b.setAttribute("aria-checked", String((editor.dividerId || "") === (id || "")));
+      b.innerHTML = `<span class="flower-dot" style="--chip:${escapeHTML(color || "transparent")}"></span>${escapeHTML(name)}`;
+      menu.appendChild(b);
+      return b;
+    };
+    makeOpt("", "no divider", "#00000000");
+    for (const d of list) makeOpt(d.id, d.name, d.color || DIVIDER_COLOURS[0]);
+  }
+  function closeDividerMenu() {
+    const menu = $("today-divider-menu"), btn = $("today-divider-btn");
+    if (menu) menu.hidden = true;
+    if (btn) btn.setAttribute("aria-expanded", "false");
   }
 
   const views = {
@@ -1093,9 +1431,12 @@
         <span class="reading-banner-label">
           reading <strong>${escapeHTML(dates.shortLabel(key))}</strong>
         </span>
+        <button type="button" class="link-btn" id="reading-image">image</button>
         <button type="button" class="link-btn" id="reading-back">← back</button>
       `;
       editor.page.parentNode.insertBefore(banner, editor.page);
+      const imgBtn = banner.querySelector("#reading-image");
+      if (imgBtn) imgBtn.addEventListener("click", () => exportPageImage(key));
       banner
         .querySelector("#reading-back")
         .addEventListener("click", () => {
@@ -1370,6 +1711,8 @@
      12. Export, backup & print
      ─────────────────────────────────────────────────────────────── */
 
+  let printSize = "A4";
+
   function sortedEntryKeys() {
     return storage.keysWithPrefix(KEY_PREFIX).sort((a, b) => b.localeCompare(a));
   }
@@ -1457,16 +1800,37 @@
     toast.show(`backup saved — ${Object.keys(entries).length} ${Object.keys(entries).length === 1 ? "page" : "pages"}`);
   }
 
+  /* Custom confirm (no native dialogs). */
+  let confirmResolve = null;
+  function confirmCustom(message, okLabel) {
+    return new Promise((resolve) => {
+      confirmResolve = resolve;
+      const msg = $("confirm-message"), ok = $("confirm-ok");
+      if (msg) msg.textContent = message;
+      if (ok) ok.textContent = okLabel || "restore";
+      $("confirm-backdrop").hidden = false;
+      $("confirm-dialog").hidden = false;
+      const cancel = $("confirm-cancel");
+      if (cancel) cancel.focus();
+    });
+  }
+  function settleConfirm(value) {
+    const bd = $("confirm-backdrop"), dlg = $("confirm-dialog");
+    if (bd) bd.hidden = true;
+    if (dlg) dlg.hidden = true;
+    if (confirmResolve) { confirmResolve(value); confirmResolve = null; }
+  }
+
   function restoreBackup(file) {
     if (!file) return;
-    file.text().then((text) => {
+    file.text().then(async (text) => {
       let data;
       try { data = JSON.parse(text); } catch { toast.show("that file is not a Blank backup"); return; }
       if (!data || typeof data !== "object" || !data.entries || typeof data.entries !== "object") {
         toast.show("that file is not a Blank backup");
         return;
       }
-      if (!window.confirm("Restore this backup? Pages currently on this device will be replaced.")) return;
+      if (!(await confirmCustom("Restore this backup? Pages currently on this device will be replaced.", "restore"))) return;
       let count = 0;
       for (const [suffix, entry] of Object.entries(data.entries)) {
         if (entry && typeof entry.html === "string") {
@@ -1503,8 +1867,7 @@
       if (body) entries.push({ key, body, date: dates.longLabel(key), time: dates.timeLabel(entry.updatedAt) });
     }
     if (!entries.length) { toast.show("nothing to export yet"); return; }
-    const sizeSel = $("print-size");
-    const size = sizeSel ? sizeSel.value : "A4";
+    const size = printSize || "A4";
     const html = buildPrintDocument(entries, theme.current(), size);
     const win = window.open("", "_blank");
     if (!win) { toast.show("allow pop-ups to save as PDF"); return; }
@@ -1520,6 +1883,233 @@
   function printStyles(size) {
     const sz = size === "Letter" ? "letter" : (size === "A5" ? "A5" : "A4");
     return `:root,[data-theme="light"]{--paper:#faf5ec;--card:#fffdf8;--ink:#2a2520;--ink-2:#544d42;--muted:#968a76;--line:#ebe3d1;--warm:#c47a3f;--warm-soft:rgba(196,122,63,.07)}[data-theme="dark"]{--paper:#111318;--card:#1a1e24;--ink:#e8e6e1;--ink-2:#a9a9ab;--muted:#6b7076;--line:#22262d;--warm:#d9a679;--warm-soft:rgba(217,166,121,.08)}:root{--display:"Fraunces",ui-serif,Georgia,serif;--serif:"Newsreader",ui-serif,Georgia,serif;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace}*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}html,body{background:var(--paper);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}.print-bar{position:sticky;top:0;z-index:10;display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.75rem 1.5rem;background:var(--card);border-bottom:1px solid var(--line);font-family:var(--mono);font-size:.72rem;letter-spacing:.06em;color:var(--muted)}.print-bar strong{color:var(--warm);font-weight:400}.print-bar button{font:inherit;padding:.4rem .85rem;border:1px solid var(--line);border-radius:999px;color:var(--muted);background:transparent;cursor:pointer}.pdf-page{max-width:720px;margin:2.5rem auto;padding:3rem 3.25rem 2.5rem;background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:0 1px 2px rgba(0,0,0,.03),0 12px 40px rgba(0,0,0,.05);display:flex;flex-direction:column;min-height:26rem}.pdf-head{padding-bottom:1.25rem;margin-bottom:1.75rem;border-bottom:1px solid var(--line)}.pdf-date{font-family:var(--display);font-size:1.5rem;line-height:1.15;color:var(--ink);margin-bottom:.35rem}.pdf-time{font-family:var(--mono);font-size:.68rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}.pdf-body{font-family:"Special Elite","Courier Prime","Courier New",monospace;font-size:1.05rem;line-height:1.85;color:var(--ink);flex:1}.pdf-body p{margin:0 0 1.15em}.pdf-foot{display:flex;align-items:baseline;justify-content:space-between;margin-top:2rem;padding-top:1rem;border-top:1px solid var(--line);font-family:var(--mono);font-size:.65rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}.pdf-mark{font-family:var(--display);font-size:.85rem;color:var(--ink)}.pdf-dot{color:var(--warm)}@page{size:${sz};margin:18mm 16mm}@media print{.print-bar{display:none!important}html,body{background:var(--paper)!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pdf-page{max-width:none;margin:0;padding:0;background:transparent;border:0;border-radius:0;box-shadow:none;min-height:0;page-break-after:always;break-after:page}.pdf-page:last-child{page-break-after:auto;break-after:auto}.pdf-body{font-family:"Special Elite","Courier Prime",monospace;font-size:11pt;line-height:1.85}.pdf-foot{position:fixed;bottom:0;left:0;right:0;padding:0;margin:0;border-top:0}}`.trim();
+  }
+
+  /* ───────────────────────────────────────────────────────────────
+     Page image: the sheet, drawn in its own ink and ribbon.
+     Canvas at 2x, per-glyph jitter seeded by the date so the same
+     page always prints the same uneven impressions.
+     ─────────────────────────────────────────────────────────────── */
+
+  function seededRandom(seedStr) {
+    let h = 2166136261;
+    for (let i = 0; i < seedStr.length; i++) { h ^= seedStr.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return function () {
+      h |= 0; h = (h + 0x6D2B79F5) | 0;
+      let t = Math.imul(h ^ (h >>> 15), 1 | h);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  const SIG_FONTS = {
+    greatvibes: '"Great Vibes", cursive',
+    caveat: '"Caveat", cursive',
+    imfell: 'italic 1em "IM Fell English", serif',
+  };
+
+  async function exportPageImage(key) {
+    const entryKey = key || dates.todayKey();
+    const entry = storage.read(KEY_PREFIX + entryKey);
+    if (!entry.html || !entry.html.trim()) { toast.show("nothing to print yet — write a line first"); return; }
+    const s = normalizeSettings(entry.settings || settings.current);
+    const fm = FONT_METRICS[s.font] || FONT_METRICS.worn;
+    const family = FONT_FAMILIES[s.font] || FONT_FAMILIES.worn;
+    const fontPx = s.typeSize * fm.scale;
+    const leading = s.typeSize * 2.17 * fm.leading;
+    const stamp = entry.stamp || null;
+    const closed = !!(entry.closedAt) || entryKey !== dates.todayKey();
+    const stampKind = !closed ? "none" : (stamp && stamp.style && stamp.style !== "none" ? stamp.style : "seal");
+    const stampInkHex = STAMP_INKS[(stamp && stamp.ink) || "inkblue"] || STAMP_INKS.inkblue;
+
+    try {
+      await document.fonts.load(`${fontPx}px ${family.split(",")[0]}`);
+      await document.fonts.load(`italic 600 30px "Fraunces"`);
+      await document.fonts.load(`30px "Great Vibes"`);
+      await document.fonts.load(`600 30px "Caveat"`);
+    } catch {}
+
+    const W = 620, SCALE = 2;
+    const padX = s.margin === "narrow" ? 38 : (s.margin === "wide" ? 92 : 62);
+    const night = s.paper === "nightdraft";
+    const sheetCol = night ? "#262a33" : (s.paper === "ruled" ? "#fdfaf1" : "#faf5ec");
+    const inkBase = night ? [232, 226, 204] : [43, 37, 29];
+    const inkByPreset = { fresh: inkBase, clean: night ? inkBase : [58, 53, 44], seasoned: night ? [214, 186, 146] : [74, 52, 33], worn: night ? [190, 175, 150] : [90, 74, 58] };
+    const inkRGB = inkByPreset[s.ink] || inkBase;
+    const presetAlpha = { fresh: 0.96, clean: 0.9, seasoned: 0.92, worn: 0.74 }[s.ink] || 0.92;
+    const inkAlpha = presetAlpha * (s.darkness / 100);
+    const inkCol = (a) => `rgba(${inkRGB[0]},${inkRGB[1]},${inkRGB[2]},${a == null ? inkAlpha : a})`;
+
+    /* measure first: the sheet is cropped to what was actually written */
+    const measureCtx = document.createElement("canvas").getContext("2d");
+    measureCtx.font = `${fontPx}px ${family}`;
+    const doc = document.implementation.createHTMLDocument();
+    doc.body.innerHTML = entry.html;
+    const blocks = [];
+    doc.body.childNodes.forEach((node) => {
+      const t = (node.textContent || "").replace(/\s+/g, " ").trim();
+      blocks.push(t);
+    });
+    while (blocks.length && !blocks[blocks.length - 1]) blocks.pop();
+    if (!blocks.length) blocks.push(plainText(entry.html));
+    const maxW = W - padX * 2;
+    const lines = [];
+    for (const block of blocks) {
+      if (!block) { lines.push(""); continue; }
+      let line = "";
+      for (const word of block.split(" ")) {
+        const trial = line ? line + " " + word : word;
+        if (measureCtx.measureText(trial).width > maxW && line) { lines.push(line); line = word; }
+        else line = trial;
+      }
+      if (line) lines.push(line);
+    }
+    const topPad = 54;
+    const footerH = stampKind === "none" && !s.signatureName ? 64 : 168;
+    const H = Math.max(560, Math.ceil(topPad + lines.length * leading + footerH));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = W * SCALE; canvas.height = H * SCALE;
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+    const rand = seededRandom(entryKey);
+
+    ctx.fillStyle = sheetCol;
+    ctx.fillRect(0, 0, W, H);
+
+    /* grain */
+    ctx.save();
+    for (let i = 0; i < 2400; i++) {
+      ctx.fillStyle = rand() > 0.5 ? "rgba(60,45,20,0.05)" : "rgba(255,255,255,0.06)";
+      ctx.fillRect(rand() * W, rand() * H, 1.4, 1.4);
+    }
+    ctx.restore();
+
+    /* ruled lines under every written line */
+    if (s.paper === "ruled") {
+      ctx.save();
+      ctx.strokeStyle = inkCol(0.16);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let i = 0; i <= lines.length; i++) {
+        const yLine = topPad + i * leading + leading * 0.82;
+        ctx.moveTo(padX, yLine); ctx.lineTo(W - padX, yLine);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    /* small date, top-right — where the sheet count lives in the app */
+    ctx.save();
+    ctx.font = `10px "JetBrains Mono", monospace`;
+    try { ctx.letterSpacing = "2px"; } catch {}
+    ctx.fillStyle = inkCol(0.5);
+    ctx.textAlign = "right";
+    ctx.fillText(dates.longLabel(entryKey).toUpperCase(), W - padX, 34);
+    ctx.restore();
+
+    /* body, per-glyph uneven impressions */
+    ctx.save();
+    ctx.font = `${fontPx}px ${family}`;
+    ctx.textBaseline = "alphabetic";
+    let y = topPad + fontPx * 0.9;
+    for (const line of lines) {
+      let x = padX;
+      for (const ch of line) {
+        const w = ctx.measureText(ch).width;
+        ctx.save();
+        ctx.translate(x + w / 2, y + (rand() - 0.5) * 1.6);
+        ctx.rotate((rand() - 0.5) * 0.035);
+        ctx.fillStyle = inkCol(inkAlpha * (0.88 + rand() * 0.2));
+        ctx.fillText(ch, -w / 2, 0);
+        ctx.restore();
+        x += w;
+      }
+      y += leading;
+    }
+    ctx.restore();
+
+    const footY = H - 26;
+
+    /* signature */
+    const sigName = (stamp && stamp.style === "signed" && stamp.text) || s.signatureName;
+    if (sigName && closed) {
+      ctx.save();
+      const sigFont = s.signatureFont === "caveat" ? `600 34px "Caveat", cursive`
+        : s.signatureFont === "imfell" ? `italic 27px "IM Fell English", serif`
+        : `36px "Great Vibes", cursive`;
+      ctx.font = sigFont;
+      ctx.fillStyle = inkCol(0.88);
+      ctx.translate(W - padX - 4, footY - 14);
+      ctx.rotate(-0.045);
+      ctx.textAlign = "right";
+      ctx.fillText(sigName, 0, 0);
+      ctx.restore();
+    }
+
+    /* the seal or filed stamp, distressed */
+    if (stampKind === "seal" || stampKind === "filed") {
+      const d = parseKey(entryKey);
+      ctx.save();
+      ctx.globalAlpha = 0.84;
+      ctx.strokeStyle = stampInkHex;
+      if (stampKind === "seal") {
+        const cx = padX + 62, cy = footY - 58;
+        ctx.translate(cx, cy);
+        ctx.rotate(-0.14);
+        ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.arc(0, 0, 54, 0, Math.PI * 2); ctx.stroke();
+        ctx.lineWidth = 1.1;
+        ctx.beginPath(); ctx.arc(0, 0, 40, 0, Math.PI * 2); ctx.stroke();
+        const label = ((stamp && stamp.text) || "BLANK").toUpperCase();
+        const arcText = `${label} \u00B7 PAGE CLOSED \u00B7 ${label} \u00B7 PAGE CLOSED \u00B7 `;
+        ctx.fillStyle = stampInkHex;
+        ctx.font = `700 10.5px "JetBrains Mono", monospace`;
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        for (let i = 0; i < arcText.length; i++) {
+          const a = -Math.PI / 2 + (i / arcText.length) * Math.PI * 2;
+          ctx.save();
+          ctx.rotate(a);
+          ctx.translate(0, -47);
+          ctx.fillText(arcText[i], 0, 0);
+          ctx.restore();
+        }
+        ctx.font = `600 27px "Fraunces", serif`;
+        ctx.fillText(String(d.getDate()), 0, -4);
+        ctx.font = `9.5px "JetBrains Mono", monospace`;
+        ctx.fillText(`${d.toLocaleDateString("en-US", { month: "short" })} ${d.getFullYear()}`.toUpperCase(), 0, 16);
+        ctx.globalCompositeOperation = "destination-out";
+        for (let i = 0; i < 260; i++) {
+          const a = rand() * Math.PI * 2, r = rand() * 56;
+          ctx.fillRect(Math.cos(a) * r, Math.sin(a) * r, 1 + rand() * 2.4, 1 + rand() * 1.6);
+        }
+      } else {
+        const text = ((stamp && stamp.text) || "FILED").toUpperCase();
+        ctx.translate(padX + 12, footY - 92);
+        ctx.rotate(-0.07);
+        ctx.lineWidth = 2.6;
+        ctx.strokeRect(0, 0, 168, 62);
+        ctx.lineWidth = 1.1;
+        ctx.strokeRect(4, 4, 160, 54);
+        ctx.fillStyle = stampInkHex;
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.font = `700 15px "JetBrains Mono", monospace`;
+        ctx.fillText(text, 84, 27);
+        ctx.font = `9.5px "JetBrains Mono", monospace`;
+        ctx.fillText(dates.longLabel(entryKey).toUpperCase(), 84, 45);
+        ctx.globalCompositeOperation = "destination-out";
+        for (let i = 0; i < 200; i++) {
+          ctx.fillRect(rand() * 168, rand() * 62, 1 + rand() * 2.4, 1 + rand() * 1.6);
+        }
+      }
+      ctx.restore();
+    }
+
+    canvas.toBlob((blob) => {
+      if (!blob) { toast.show("could not press that image"); return; }
+      downloadBlob(blob, `blank-${entryKey}.png`);
+      toast.show("page pressed as image");
+    }, "image/png");
   }
 
   /* ───────────────────────────────────────────────────────────────
@@ -1620,7 +2210,18 @@
       }
     }
 
-    segButtons("set-font", [{ id: "typewriter", label: "Typewriter" }, { id: "serif", label: "Serif" }], "font");
+    segButtons("set-font", [
+      { id: "worn", label: "Worn" },
+      { id: "office", label: "Office" },
+      { id: "elegant", label: "Elegant" },
+      { id: "letterpress", label: "Letterpress" },
+      { id: "hand", label: "Hand" },
+    ], "font");
+    segButtons("set-sig-font", [
+      { id: "greatvibes", label: "Script" },
+      { id: "caveat", label: "Hand" },
+      { id: "imfell", label: "Classic" },
+    ], "signatureFont");
     segButtons("set-ink", [{ id: "fresh", label: "Fresh" }, { id: "seasoned", label: "Seasoned" }, { id: "worn", label: "Worn" }, { id: "clean", label: "Clean" }], "ink");
     segButtons("set-margin", [{ id: "narrow", label: "Narrow" }, { id: "normal", label: "Normal" }, { id: "wide", label: "Wide" }], "margin");
     segButtons("set-sound-style", [{ id: "classic", label: "Typebar" }, { id: "soft", label: "Soft" }, { id: "wooden", label: "Wooden" }], "soundVoice");
@@ -1633,6 +2234,27 @@
       });
     }
 
+    const sigInput = $("sig-name");
+    if (sigInput) {
+      sigInput.addEventListener("input", () => {
+        settings.current.signatureName = sigInput.value.slice(0, 24);
+        saveSettings();
+        applySettings(settings.current);
+        if (editor.currentKey) refreshSignature(editor.currentKey, storage.read(KEY_PREFIX + editor.currentKey), settings.current);
+      });
+    }
+    const typeKeysSwitch = $("set-typekeys");
+    if (typeKeysSwitch) {
+      typeKeysSwitch.addEventListener("click", () => {
+        updateSetting("typeKeys", !settings.current.typeKeys);
+        if (views.current === "today") {
+          editor.el.contentEditable = (settings.current.typeKeys && window.innerWidth <= 860) ? "false" : "true";
+          machine.resetTracking();
+          machine.schedule();
+        }
+      });
+    }
+
     for (const s of SLIDERS) {
       const input = $(s.id);
       if (!input) continue;
@@ -1641,6 +2263,92 @@
 
     const duskSwitch = $("set-dusk");
     if (duskSwitch) duskSwitch.addEventListener("click", () => setDusk(!settings.current.dusk));
+    buildTypeKeys();
+  }
+
+  /* On-screen typewriter keys (phones): the same engine path as
+     physical typing — hammer, bell, crossings-out included — with
+     the editor held read-only so the phone keyboard never appears. */
+  let tkShift = 0, tkRepeat = null;
+  function buildTypeKeys() {
+    const box = $("type-keys");
+    if (!box || box.childElementCount) return;
+    const rows = [
+      "1234567890".split(""),
+      "qwertyuiop".split(""),
+      "asdfghjkl".split(""),
+    ];
+    const mkBtn = (label, attrs, cls) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      if (cls) b.className = cls;
+      b.innerHTML = label;
+      for (const [k, v] of Object.entries(attrs || {})) b.dataset[k] = v;
+      return b;
+    };
+    let shiftBtn = null;
+    rows.forEach((row) => {
+      const div = document.createElement("div");
+      div.className = "tk-row";
+      if (row === rows[1]) {
+        shiftBtn = mkBtn("shift", { kind: "shift" }, "shift");
+        shiftBtn.setAttribute("aria-label", "Shift");
+        shiftBtn.setAttribute("aria-pressed", "false");
+        div.appendChild(shiftBtn);
+      }
+      for (const ch of row) {
+        const b = mkBtn(/^[a-z]$/.test(ch) ? ch.toUpperCase() : ch, { key: ch });
+        b.setAttribute("aria-label", ch);
+        div.appendChild(b);
+      }
+      box.appendChild(div);
+    });
+    const bottom = document.createElement("div");
+    bottom.className = "tk-row";
+    for (const ch of "zxcvbnm".split("")) {
+      const b = mkBtn(ch.toUpperCase(), { key: ch });
+      b.setAttribute("aria-label", ch);
+      bottom.appendChild(b);
+    }
+    const back = mkBtn('<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.5 6.5H9.2L3.8 12l5.4 5.5h12.3a.8.8 0 0 0 .8-.8V7.3a.8.8 0 0 0-.8-.8Z"/><path d="M12 9.5l5 5M17 9.5l-5 5"/></svg>', { kind: "back" }, "back");
+    back.setAttribute("aria-label", "Backspace");
+    bottom.appendChild(back);
+    box.appendChild(bottom);
+    const last = document.createElement("div");
+    last.className = "tk-row";
+    const comma = mkBtn(",", { key: "," }); comma.setAttribute("aria-label", "Comma");
+    const space = mkBtn("space", { key: " " }, "space"); space.setAttribute("aria-label", "Space");
+    const period = mkBtn(".", { key: "." }); period.setAttribute("aria-label", "Period");
+    const ret = mkBtn('<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 5L3.5 10l5 5"/><path d="M3.5 10H14a5 5 0 0 1 5 5v2.5"/></svg>', { kind: "return" }, "enter");
+    ret.setAttribute("aria-label", "Carriage return");
+    last.append(comma, space, period, ret);
+    box.appendChild(last);
+
+    const updateShift = () => {
+      if (shiftBtn) { shiftBtn.classList.toggle("on", tkShift > 0); shiftBtn.setAttribute("aria-pressed", String(tkShift > 0)); }
+    };
+    const stopRepeat = () => {
+      if (tkRepeat) { clearTimeout(tkRepeat.t); clearInterval(tkRepeat.i); tkRepeat = null; }
+    };
+    const pressBack = () => {
+      editor.backspaceAtCaret();
+      stopRepeat();
+      tkRepeat = { t: setTimeout(() => { tkRepeat.i = setInterval(() => editor.backspaceAtCaret(), 75); }, 380), i: null };
+    };
+    box.addEventListener("pointerdown", (e) => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      e.preventDefault();
+      if (b.dataset.kind === "shift") { tkShift = (tkShift + 1) % 3; updateShift(); return; }
+      if (b.dataset.kind === "back") { pressBack(); return; }
+      if (b.dataset.kind === "return") { editor.insertTextAtCaret("\n"); return; }
+      const ch = b.dataset.key || "";
+      const isLetter = /^[a-z]$/.test(ch);
+      editor.insertTextAtCaret(isLetter && tkShift > 0 ? ch.toUpperCase() : ch);
+      if (tkShift === 1 && isLetter) { tkShift = 0; updateShift(); }
+    });
+    window.addEventListener("pointerup", stopRepeat);
+    window.addEventListener("pointercancel", stopRepeat);
   }
 
   function refreshStudio() {
@@ -1651,6 +2359,11 @@
     refreshSeg("set-margin", s.margin);
     refreshSeg("set-sound-style", s.soundVoice);
     refreshSeg("set-corrections", s.corrections);
+    refreshSeg("set-sig-font", s.signatureFont);
+    const tkSwitch = $("set-typekeys");
+    if (tkSwitch) tkSwitch.setAttribute("aria-checked", String(!!s.typeKeys));
+    const sigInput = $("sig-name");
+    if (sigInput && document.activeElement !== sigInput) sigInput.value = s.signatureName || "";
 
     const finishes = $("set-finish");
     if (finishes) finishes.querySelectorAll(".finish-option").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.value === s.finish)));
@@ -1685,6 +2398,7 @@
   /* The hot path: strikes fire from the real input delta, after the
      character lands — never from keydown guesses. */
   editor.el.addEventListener("input", (e) => {
+    if (e.inputType && e.inputType.indexOf("insert") === 0) machine._manualScroll = false;
     const len = machine.editorTextLength();
     const delta = len - machine.prevLen;
     machine.prevLen = len;
@@ -1776,6 +2490,19 @@
       }
     }
   });
+  editor.el.addEventListener("pointerdown", (e) => {
+    if (!settings.current.typeKeys) return;
+    const pos = document.caretRangeFromPoint ? document.caretRangeFromPoint(e.clientX, e.clientY) : null;
+    if (pos && editor.el.contains(pos.startContainer)) {
+      const r = document.createRange();
+      r.setStart(pos.startContainer, pos.startOffset);
+      r.collapse(true);
+      const sel = window.getSelection();
+      sel.removeAllRanges(); sel.addRange(r);
+      machine._pointerJump = true;
+      machine.schedule();
+    }
+  });
   editor.el.addEventListener("focus", () => {
     machine.schedule();
     setTimeout(() => machine.railIntoView(), 750);
@@ -1790,8 +2517,8 @@
     machine.scrollEl.addEventListener("pointerleave", () => machine.schedule());
   }
   if (machine.scrollEl) {
-    machine.scrollEl.addEventListener("wheel", () => { machine.lastUserScroll = Date.now(); }, { passive: true });
-    machine.scrollEl.addEventListener("touchmove", () => { machine.lastUserScroll = Date.now(); }, { passive: true });
+    machine.scrollEl.addEventListener("wheel", () => { machine.lastUserScroll = Date.now(); machine._manualScroll = true; }, { passive: true });
+    machine.scrollEl.addEventListener("touchmove", () => { machine.lastUserScroll = Date.now(); machine._manualScroll = true; }, { passive: true });
   }
   window.addEventListener("scroll", () => { machine.lastWindowScroll = Date.now(); }, { passive: true });
   window.addEventListener("resize", () => machine.schedule());
@@ -1807,18 +2534,91 @@
     });
   }
 
-  /* long-press the capsule: dusk */
-  let lpTimer = null, lpAt = 0;
+  /* Capsule gestures: hold for dusk, drag to scrub the caret through
+     the line, flick left at a line start for a carriage return. */
+  let lpTimer = null, lpAt = 0, drag = null, dragMovedAt = 0;
   if (machine.capsule) {
-    machine.capsule.addEventListener("pointerdown", () => {
+    const startScrub = (clientX) => {
+      const seg = machine.caretSegment();
+      const rect = machine.scrollEl.getBoundingClientRect();
+      const kids = editor.el.childNodes;
+      const segLen = (kids[seg.index] && kids[seg.index].textContent || "").length;
+      drag.startContentX = clientX - rect.left + machine.scrollEl.scrollLeft;
+      drag.startAbs = seg.abs;
+      drag.segStartAbs = seg.abs - seg.local;
+      drag.segEndAbs = drag.segStartAbs + segLen;
+      drag.startLocal = seg.local;
+      drag.charW = null;
+      const p0 = machine.updateCaret(false, false);
+      if (p0) {
+        const p1 = machine.mirrorMeasure(seg.abs + 1);
+        drag.charW = Math.max(4, Math.abs(p1.x - p0.x) || 10);
+      }
+    };
+    const scrubTo = (clientX) => {
+      const rect = machine.scrollEl.getBoundingClientRect();
+      const contentX = clientX - rect.left + machine.scrollEl.scrollLeft;
+      if (!drag.charW) startScrub(clientX);
+      const target = Math.min(drag.segEndAbs, Math.max(drag.segStartAbs,
+        drag.startAbs + Math.round((contentX - drag.startContentX) / drag.charW)));
+      if (target !== drag.lastAbs) {
+        drag.lastAbs = target;
+        editor.setCaretAbs(target);
+        machine.hammerStrike();
+        if (window.Sound) Sound.play("tick");
+      }
+    };
+    const leverReturn = () => {
+      if (settings.current.typeKeys) { editor.insertTextAtCaret("\n"); return; }
+      editor.el.focus();
+      try {
+        document.execCommand("defaultParagraphSeparator", false, "p");
+        document.execCommand("insertParagraph", false);
+      } catch { document.execCommand("insertLineBreak"); }
+    };
+    machine.capsule.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      try { machine.capsule.setPointerCapture(e.pointerId); } catch {}
+      drag = { id: e.pointerId, startX: e.clientX, moved: false, returned: false, lastAbs: null, raf: 0, lastClientX: e.clientX };
       clearTimeout(lpTimer);
-      lpTimer = setTimeout(() => { lpAt = Date.now(); setDusk(!settings.current.dusk); }, 480);
+      lpTimer = setTimeout(() => {
+        if (drag && !drag.moved) { lpAt = Date.now(); setDusk(!settings.current.dusk); drag = null; }
+      }, 480);
     });
-    ["pointerup", "pointerleave", "pointercancel"].forEach((ev) =>
-      machine.capsule.addEventListener(ev, () => { clearTimeout(lpTimer); lpTimer = null; })
-    );
+    machine.capsule.addEventListener("pointermove", (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      drag.lastClientX = e.clientX;
+      if (!drag.moved && Math.abs(e.clientX - drag.startX) > 8) {
+        drag.moved = true;
+        clearTimeout(lpTimer);
+        machine.capsule.classList.add("dragging");
+        machine._dragging = true;
+        startScrub(e.clientX);
+      }
+      if (!drag.moved) return;
+      if (drag.startLocal === 0 && drag.startX - e.clientX > 70 && !drag.returned) {
+        drag.returned = true;
+        leverReturn();
+        return;
+      }
+      if (!drag.raf) {
+        drag.raf = requestAnimationFrame(() => { drag.raf = 0; if (drag) scrubTo(drag.lastClientX); });
+      }
+    });
+    const endDrag = (e) => {
+      if (!drag || (e && e.pointerId !== drag.id)) return;
+      clearTimeout(lpTimer); lpTimer = null;
+      if (drag.moved) dragMovedAt = Date.now();
+      drag = null;
+      machine.capsule.classList.remove("dragging");
+      machine._dragging = false;
+      machine.schedule();
+    };
+    machine.capsule.addEventListener("pointerup", endDrag);
+    machine.capsule.addEventListener("pointercancel", endDrag);
     machine.capsule.addEventListener("click", () => {
       if (Date.now() - lpAt < 600) return;
+      if (Date.now() - dragMovedAt < 300) return;
       if (views.current === "today") editor.focusAtEnd();
     });
   }
@@ -1828,15 +2628,31 @@
   const discardBtn = $("discard-day");
   if (discardBtn) discardBtn.addEventListener("click", () => editor.discardToday());
 
-  const todayDividerSel = $("today-divider");
-  if (todayDividerSel) {
-    todayDividerSel.addEventListener("change", () => {
-      editor.dividerId = todayDividerSel.value || null;
+  const todayDividerBtn = $("today-divider-btn"), todayDividerMenu = $("today-divider-menu");
+  if (todayDividerBtn && todayDividerMenu) {
+    todayDividerBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const opening = todayDividerMenu.hidden;
+      todayDividerMenu.hidden = !opening;
+      todayDividerBtn.setAttribute("aria-expanded", String(opening));
+    });
+    todayDividerMenu.addEventListener("click", (e) => {
+      const opt = e.target.closest(".menu-opt");
+      if (!opt) return;
+      editor.dividerId = opt.dataset.dividerId || null;
+      populateTodayDivider();
+      closeDividerMenu();
       editor.saveNow();
       const d = editor.dividerId ? dividerById(editor.dividerId) : null;
       toast.show(d ? `filed in ${d.name}` : "out of the box, for now");
     });
+    document.addEventListener("pointerdown", (e) => {
+      if (!todayDividerMenu.hidden && !e.target.closest("#today-divider-wrap")) closeDividerMenu();
+    });
   }
+
+  const imageBtn = $("image-btn");
+  if (imageBtn) imageBtn.addEventListener("click", () => exportPageImage(dates.todayKey()));
 
   editor.page.addEventListener("click", (e) => {
     if (views.current !== "today") return;
@@ -1909,6 +2725,19 @@
      ─────────────────────────────────────────────────────────────── */
 
   buildStudio();
+  wireStampPrompt();
+  document.querySelectorAll("#print-size-seg button").forEach((b) => {
+    b.addEventListener("click", () => {
+      printSize = b.dataset.size || "A4";
+      document.querySelectorAll("#print-size-seg button").forEach((x) => x.setAttribute("aria-checked", String(x === b)));
+    });
+  });
+  {
+    const ok = $("confirm-ok"), cancel = $("confirm-cancel"), bd = $("confirm-backdrop");
+    if (ok) ok.addEventListener("click", () => settleConfirm(true));
+    if (cancel) cancel.addEventListener("click", () => settleConfirm(false));
+    if (bd) bd.addEventListener("click", () => settleConfirm(false));
+  }
 
   if (window.Sound) {
     Sound.boot();

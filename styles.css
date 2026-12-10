@@ -891,7 +891,7 @@ html.arriving .page {
 
 .page .editor {
   position: relative; z-index: 2;
-  padding: calc(var(--leading) * 3) 0 640px;
+  padding: calc(var(--leading) * 1) 0 640px;
   font-family: var(--serif);
   font-size: var(--type-size);
   line-height: var(--leading);
@@ -905,10 +905,24 @@ html.arriving .page {
   overflow-wrap: break-word;
   transition: color 400ms ease;
 }
+/* five ink ribbons — each is a different way letters land on paper */
+.page[data-font="worn"] .editor,
 .page[data-font="typewriter"] .editor {
   font-family: "Special Elite", "Courier Prime", "Courier New", ui-monospace, monospace;
 }
-.page[data-font="serif"] .editor { font-family: var(--serif); }
+.page[data-font="office"] .editor {
+  font-family: "Courier Prime", "Courier New", ui-monospace, monospace;
+}
+.page[data-font="elegant"] .editor {
+  font-family: "Cutive Mono", "Courier New", ui-monospace, monospace;
+}
+.page[data-font="letterpress"] .editor,
+.page[data-font="serif"] .editor {
+  font-family: "IM Fell English", Georgia, serif;
+}
+.page[data-font="hand"] .editor {
+  font-family: "Caveat", cursive;
+}
 .page[data-ink="clean"]     { --ink-alpha: 0.9; }
 .page[data-ink="seasoned"] .editor { filter: sepia(0.28); }
 .page[data-ink="worn"]      { --ink-alpha: 0.74; }
@@ -918,7 +932,7 @@ html.arriving .page {
   background-image:
     repeating-linear-gradient(to bottom, transparent 0 calc(var(--leading) - 1px), color-mix(in srgb, var(--sheet-ink) 13%, transparent) calc(var(--leading) - 1px) var(--leading));
   background-size: 100% var(--leading);
-  background-position: 0 calc(var(--leading) * 3 + var(--leading) - 1px);
+  background-position: 0 calc(var(--leading) * 2 - 1px);
   background-repeat: repeat;
 }
 
@@ -933,9 +947,14 @@ html.arriving .page {
 .page .editor.mirror {
   position: absolute; top: 0; left: 0; z-index: -1;
   visibility: hidden; pointer-events: none;
-  padding: calc(var(--leading) * 3) 0 640px;
+  padding: calc(var(--leading) * 1) 0 640px;
   min-height: calc(var(--leading) * 9);
 }
+
+/* reading: the whole sheet as written — natural height, no inner window */
+.page.reading .editor-scroll { overflow: visible; height: auto; }
+.page.reading .editor { padding-bottom: 190px; }
+.page.reading .stage { display: block; }
 
 /* ghost imprints: the ink settling of the last struck letter */
 .ghost-layer { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
@@ -987,7 +1006,7 @@ html.arriving .page {
   transform: translate3d(0, -14px, 0);
   transition: transform 180ms cubic-bezier(.3, 1.35, .45, 1);
   will-change: transform;
-  pointer-events: auto; cursor: pointer; touch-action: manipulation;
+  pointer-events: auto; cursor: grab; touch-action: none;
 }
 .capsule-inner { position: relative; width: 100%; height: 100%; }
 .capsule-body {
@@ -1132,17 +1151,47 @@ body.machine-live .page .editor { caret-color: transparent; }
 
 /* the closing date seal — Blank's own ritual */
 .date-stamp {
-  position: absolute; left: 20px; bottom: 16px; z-index: 6;
-  width: 94px; height: 94px; border-radius: 999px;
-  border: 2px dashed color-mix(in srgb, var(--sheet-ink) 45%, transparent);
-  color: color-mix(in srgb, var(--sheet-ink) 62%, transparent);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  position: absolute; left: 18px; bottom: 14px; z-index: 6;
+  width: 118px; height: 118px;
+  color: #31415f;
+  mix-blend-mode: multiply;
   transform: rotate(-8deg);
-  font-family: var(--mono); text-align: center;
   pointer-events: none;
+  opacity: 0.92;
 }
-.date-stamp-date { font-size: 0.56rem; letter-spacing: 0.06em; text-transform: uppercase; }
-.date-stamp-word { font-size: 0.54rem; letter-spacing: 0.22em; text-transform: uppercase; opacity: 0.75; }
+[data-theme="dark"] .date-stamp { color: #93a9d4; mix-blend-mode: screen; }
+.date-stamp svg { width: 100%; height: 100%; overflow: visible; display: block; }
+.date-stamp .stamp-ring-outer { fill: none; stroke: currentColor; stroke-width: 3; }
+.date-stamp .stamp-ring-inner { fill: none; stroke: currentColor; stroke-width: 1.2; }
+.date-stamp .stamp-arc-text {
+  fill: currentColor;
+  font-family: var(--mono); font-size: 10.5px; letter-spacing: 2.6px; font-weight: 700;
+}
+.date-stamp .stamp-day {
+  fill: currentColor; text-anchor: middle;
+  font-family: var(--display); font-weight: 600; font-size: 30px;
+}
+.date-stamp .stamp-mon {
+  fill: currentColor; text-anchor: middle;
+  font-family: var(--mono); font-size: 9.5px; letter-spacing: 1.6px;
+}
+.signature {
+  position: absolute; right: 66px; bottom: 30px; z-index: 6;
+  transform: rotate(-3deg);
+  color: color-mix(in srgb, var(--sheet-ink) 88%, transparent);
+  pointer-events: none;
+  line-height: 1;
+}
+.signature span { font-size: 30px; }
+.page[data-sigfont="greatvibes"] .signature span { font-family: "Great Vibes", cursive; font-size: 32px; }
+.page[data-sigfont="caveat"] .signature span { font-family: "Caveat", cursive; font-weight: 600; font-size: 30px; }
+.page[data-sigfont="imfell"] .signature span { font-family: "IM Fell English", serif; font-style: italic; font-size: 26px; }
+.signature.stamp-signed-big span { font-size: 38px; }
+.signature.stamping { animation: sigStamp 240ms cubic-bezier(.2, 1.4, .4, 1) both; }
+@keyframes sigStamp {
+  from { transform: rotate(-3deg) scale(1.35); opacity: 0.2; }
+  to { transform: rotate(-3deg) scale(1); opacity: 1; }
+}
 .date-stamp.stamping { animation: stampIn 240ms cubic-bezier(.2, 1.4, .4, 1) both; }
 @keyframes stampIn {
   from { transform: rotate(-8deg) scale(1.45); opacity: 0; }
@@ -1364,5 +1413,226 @@ body.machine-live .page .editor { caret-color: transparent; }
 @media (max-width: 400px) {
   .link-btn { padding: 0.45rem 0.55rem; }
   .history-search { padding: 0.45rem 0.7rem; }
-  .print-size select { padding: 0.45rem 0.55rem; }
+}
+
+/* ─────────────────────────────────────────────────────────────────
+   20. Native-feel mobile, custom controls, keys board, roll shadow
+   No browser-default chrome: no tap flashes, no blue selection,
+   no native dropdowns, no zoom-on-focus, custom range thumbs.
+   ───────────────────────────────────────────────────────────────── */
+
+* { -webkit-tap-highlight-color: transparent; }
+html { -webkit-text-size-adjust: 100%; overscroll-behavior: none; }
+body { overscroll-behavior: none; }
+button, input, .capsule, .entry, .divider-chip { -webkit-touch-callout: none; }
+button:active { transform: scale(0.97); }
+.capsule { cursor: grab; }
+.capsule.dragging { cursor: grabbing; }
+.editor { touch-action: pan-y; }
+button, input, .type-keys button { touch-action: manipulation; }
+
+::selection { background: color-mix(in srgb, var(--warm) 34%, transparent); }
+.editor ::selection { background: color-mix(in srgb, var(--warm) 38%, transparent); }
+
+/* custom range sliders — no native blue/thumb chrome */
+input[type="range"] {
+  -webkit-appearance: none; appearance: none;
+  width: 100%; height: 26px; background: transparent; margin: 0;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px; border-radius: 999px; background: var(--line-2);
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 20px; height: 20px; margin-top: -8px; border-radius: 999px;
+  background: var(--warm); border: 2px solid var(--card);
+  box-shadow: 0 1px 4px rgba(30,22,8,.3);
+}
+input[type="range"]::-moz-range-track { height: 4px; border-radius: 999px; background: var(--line-2); }
+input[type="range"]::-moz-range-thumb {
+  width: 16px; height: 16px; border-radius: 999px;
+  background: var(--warm); border: 2px solid var(--card);
+  box-shadow: 0 1px 4px rgba(30,22,8,.3);
+}
+
+/* the roll: sheet feeding over the top cylinder */
+.roll {
+  position: absolute; top: 0; left: 0; right: 0; height: 34px; z-index: 5;
+  pointer-events: none;
+  background: linear-gradient(to bottom, rgba(40,30,15,.18), rgba(40,30,15,.05) 55%, transparent);
+}
+[data-theme="dark"] .roll { background: linear-gradient(to bottom, rgba(0,0,0,.5), transparent); }
+
+/* custom divider menu (replaces the native select) */
+.menu-wrap { position: relative; }
+.menu-btn {
+  display: inline-flex; align-items: center; gap: 0.35rem;
+  font-family: var(--mono); font-size: 0.68rem; letter-spacing: 0.05em;
+  background: var(--card); color: var(--muted);
+  border: 1px solid var(--line); border-radius: 999px; padding: 0.45rem 0.7rem;
+  transition: color 150ms, border-color 150ms;
+}
+.menu-btn:hover { color: var(--ink); border-color: var(--warm-line); }
+.menu-pop {
+  position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%);
+  z-index: 130; min-width: 170px;
+  background: var(--card); border: 1px solid var(--line-2); border-radius: 14px;
+  box-shadow: 0 14px 36px rgba(30,22,8,.2);
+  padding: 0.35rem;
+  animation: studio-in 160ms ease both;
+}
+.menu-opt {
+  display: flex; align-items: center; gap: 0.5rem; width: 100%;
+  font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.04em;
+  color: var(--muted); padding: 0.5rem 0.65rem; border-radius: 9px; text-align: left;
+  transition: background-color 120ms, color 120ms;
+}
+.menu-opt:hover { background: var(--paper-2); color: var(--ink); }
+.menu-opt[aria-checked="true"] { color: var(--ink); background: var(--warm-soft); }
+.menu-opt .flower-dot { width: 8px; height: 8px; border-radius: 99px 99px 99px 2px; transform: rotate(-45deg); background: var(--chip, #c9a0b4); flex: none; }
+
+/* signature input */
+.sig-input {
+  width: 100%; background: var(--paper-2); border: 1px solid var(--line); border-radius: 999px;
+  padding: 0.55rem 1rem; font-family: var(--mono); font-size: 0.74rem; letter-spacing: 0.03em;
+  color: var(--ink); outline: none;
+}
+.sig-input:focus { border-color: var(--warm-line); }
+.row-note { color: var(--muted); font-size: 0.9em; }
+
+/* on-screen typewriter keys (phones, opt-in) */
+.type-keys {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 125;
+  padding: 0.55rem 0.45rem calc(0.55rem + env(safe-area-inset-bottom));
+  background: color-mix(in srgb, var(--card) 94%, transparent);
+  border-top: 1px solid var(--line-2);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  display: none; flex-direction: column; gap: 0.35rem;
+}
+body.typekeys-on .type-keys { display: flex; }
+@media (min-width: 861px) { body.typekeys-on .type-keys { display: none; } }
+.tk-row { display: flex; gap: 0.3rem; justify-content: center; }
+.tk-row button {
+  flex: 1 1 0; min-width: 0; height: 46px;
+  font-family: var(--mono); font-size: 0.92rem; color: var(--ink);
+  background: var(--paper-2); border: 1px solid var(--line-2); border-radius: 9px;
+  box-shadow: 0 2px 0 var(--line-2);
+  transition: transform 60ms ease, background-color 60ms ease;
+}
+.tk-row button:active, .tk-row button.on { transform: translateY(2px) scale(0.97); background: var(--warm-soft); box-shadow: 0 0 0 var(--line-2); }
+.tk-row button.space { flex: 5 1 0; }
+.tk-row button.shift, .tk-row button.back, .tk-row button.enter { flex: 1.6 1 0; font-size: 0.66rem; letter-spacing: 0.06em; }
+body.typekeys-on .app { padding-bottom: 284px; }
+
+/* custom confirm dialog (replaces window.confirm) */
+.confirm-backdrop { z-index: 140; }
+.confirm-dialog {
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  z-index: 141; width: min(340px, 90vw);
+  background: var(--card); border: 1px solid var(--line-2); border-radius: 18px;
+  box-shadow: 0 24px 60px rgba(30,22,8,.28);
+  padding: 1.3rem 1.4rem 1.1rem;
+  animation: stampIn 200ms cubic-bezier(.2, 1.4, .4, 1) both;
+}
+.confirm-dialog h3 { font-family: var(--display); font-weight: 400; font-size: 1.15rem; color: var(--ink); }
+.confirm-dialog p { font-size: 0.85rem; line-height: 1.55; color: var(--muted); margin: 0.5rem 0 1rem; }
+.confirm-actions { display: flex; justify-content: flex-end; gap: 0.6rem; align-items: center; }
+
+/* fixed app shell on small screens — the stage fills the device */
+@media (max-width: 640px) {
+  html, body { height: 100%; }
+  .app {
+    height: 100dvh; max-height: 100dvh;
+    display: flex; flex-direction: column;
+    overflow: hidden; padding-bottom: 0;
+  }
+  .app > main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .app .view { display: flex; flex-direction: column; min-height: 0; }
+  .app .view[hidden] { display: none !important; }
+  #view-today { flex: 1; }
+  .greeting { flex: none; padding: 1.1rem 0 0.9rem; }
+  .page { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .stage { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .editor-scroll { flex: 1; height: auto; min-height: 0; scrollbar-width: none; }
+  .editor-scroll::-webkit-scrollbar, .studio::-webkit-scrollbar, #view-history::-webkit-scrollbar { display: none; }
+  #view-history { overflow-y: auto; scrollbar-width: none; }
+  .save-row { flex: none; padding: 0.7rem 0 0.2rem; gap: 0.55rem; }
+  .save-row .link-btn { padding: 0.4rem 0.45rem; }
+  .studio { scrollbar-width: none; }
+  .date-stamp { width: 96px; height: 96px; }
+  .signature { right: 58px; bottom: 24px; }
+  .sig-input, .history-search input, .divider-add-form input { font-size: 16px; }
+  .editor-scroll, .studio, #view-history { overscroll-behavior: contain; }
+}
+
+/* ─────────────────────────────────────────────────────────────────
+   21. Filed stamp + stamp prompt
+   ───────────────────────────────────────────────────────────────── */
+
+.filed-stamp {
+  position: absolute; left: 22px; bottom: 18px; z-index: 6;
+  transform: rotate(-4deg);
+  color: #31415f;
+  mix-blend-mode: multiply;
+  border: 2.5px solid currentColor;
+  outline: 1px solid currentColor;
+  outline-offset: 3px;
+  padding: 9px 14px 8px;
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  font-family: var(--mono); text-align: center;
+  pointer-events: none;
+  opacity: 0.88;
+}
+[data-theme="dark"] .filed-stamp { color: #93a9d4; mix-blend-mode: screen; }
+.filed-text { font-size: 0.82rem; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase; }
+.filed-date { font-size: 0.6rem; letter-spacing: 0.18em; text-transform: uppercase; opacity: 0.85; }
+.filed-stamp.stamping { animation: stampIn 240ms cubic-bezier(.2, 1.4, .4, 1) both; }
+
+.stamp-prompt {
+  position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 142; width: min(440px, 94vw);
+  background: var(--card); border: 1px solid var(--line-2); border-radius: 20px;
+  box-shadow: 0 24px 60px rgba(30,22,8,.28);
+  padding: 1.25rem 1.4rem 1.1rem;
+  animation: studio-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.stamp-prompt h3 { font-family: var(--display); font-weight: 400; font-size: 1.25rem; color: var(--ink); }
+.stamp-sub { font-size: 0.82rem; line-height: 1.5; color: var(--muted); margin-top: 0.3rem; }
+.stamp-preview {
+  display: flex; align-items: center; justify-content: center;
+  min-height: 132px; margin: 0.9rem 0 0.4rem;
+  border: 1px solid var(--line); border-radius: 14px;
+  background: var(--paper-2);
+  overflow: hidden;
+}
+.stamp-preview .date-stamp { position: relative; left: auto; bottom: auto; flex: none; }
+.stamp-preview .filed-stamp { position: relative; left: auto; bottom: auto; }
+.stamp-preview .stamp-signed {
+  font-family: "Great Vibes", cursive; font-size: 44px; transform: rotate(-3deg);
+  color: color-mix(in srgb, var(--ink) 88%, transparent);
+}
+.stamp-field { display: block; margin-top: 0.35rem; }
+.stamp-field span {
+  display: block; font-family: var(--mono); font-size: 0.66rem;
+  letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.35rem;
+}
+.stamp-field input {
+  width: 100%; background: var(--paper-2); border: 1px solid var(--line); border-radius: 999px;
+  padding: 0.55rem 1rem; font-family: var(--mono); font-size: 0.78rem; letter-spacing: 0.03em;
+  color: var(--ink); outline: none;
+}
+.stamp-field input:focus { border-color: var(--warm-line); }
+.stamp-actions {
+  display: flex; align-items: center; justify-content: flex-end; gap: 0.7rem;
+  margin-top: 1rem; flex-wrap: wrap;
+}
+.stamp-actions .link-btn:first-child { margin-right: auto; }
+@media (max-width: 640px) {
+  .stamp-field input { font-size: 16px; }
+  .filed-stamp { padding: 7px 10px 6px; }
+  .filed-text { font-size: 0.68rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .filed-stamp.stamping { animation: none; }
 }

@@ -30,8 +30,11 @@ fails), **red** is the margin bell (glowing in the bell zone), and
 Everything about the machine lives in the **machine** panel — ribbon,
 paper, sound, corrections, and nothing else:
 
-- **Ribbon** — typewriter or serif face; Fresh, Seasoned, Worn or Clean
-  ink with a darkness slider.
+- **Ribbon** — five ink hands: Worn (distressed typewriter), Office
+  (clean courier), Elegant (Cutive Mono), Letterpress (IM Fell English)
+  and Hand (Caveat); Fresh, Seasoned, Worn or Clean ink with a darkness
+  slider. Letters land with a ghost imprint, a hammer flick and a
+  three-layer strike sound.
 - **Capsule finish** — Bone, Ink or Brass. Three finishes; the machine
   is the same.
 - **Paper** — Diary Cream, Ruled or Night Draft; narrow, normal or
@@ -41,6 +44,12 @@ paper, sound, corrections, and nothing else:
   holding the capsule.
 - **Corrections** — erase cleanly, or cross letters out like
   overtyping on the real machine.
+- **Signature** — sign your pages in a script hand; it sits beside the
+  date seal on closed pages, in the app and in the downloaded image.
+- **Typewriter keys** (phones, opt-in) — an on-screen board that types
+  through the same machine, so the phone keyboard never appears.
+  The capsule itself is draggable: scrub the caret through a line, or
+  flick it left at a line start for a carriage return.
 
 **Done for today** presses a date seal into the foot of the sheet.
 Kept pages reread in the setup they were written with, seal and all.
@@ -143,6 +152,8 @@ Two formats, both from the history view:
   typed on the machine face. Honors your current theme.
 - **backup** — one JSON file with every page, the trash, dividers and
   settings. **restore** reads it back.
+- **image** — the page pressed as a PNG in its own ribbon font and ink,
+  with ruled lines, grain, the date seal and your signature.
 
 ## Not included
 

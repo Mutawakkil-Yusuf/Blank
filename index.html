@@ -20,7 +20,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;1,9..144,300;1,9..144,400&family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;1,6..72,300;1,6..72,400&family=JetBrains+Mono:wght@300;400&family=Special+Elite&family=Courier+Prime:ital,wght@0,400;0,700;1,400&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;1,9..144,300;1,9..144,400&family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;1,6..72,300;1,6..72,400&family=JetBrains+Mono:wght@300;400&family=Special+Elite&family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Cutive+Mono&family=IM+Fell+English:ital,wght@0,400;1,400&family=Caveat:wght@500;600&family=Great+Vibes&display=swap"
     rel="stylesheet"
   />
 
@@ -131,6 +131,7 @@
               <p class="empty-hint">begin whenever you're ready</p>
             </div>
 
+            <div class="roll" aria-hidden="true"></div>
             <div id="rail-wrap" class="rail-wrap" aria-hidden="true">
               <div id="rail" class="rail">
                 <div id="capsule" class="capsule finish-bone" title="Press and hold for dusk">
@@ -148,9 +149,28 @@
           </div>
 
           <div class="date-stamp" id="date-stamp" aria-hidden="true" hidden>
-            <span class="date-stamp-date" id="date-stamp-date"></span>
-            <span class="date-stamp-word">closed</span>
+            <svg viewBox="0 0 120 120" aria-hidden="true">
+              <defs>
+                <path id="stamp-arc" d="M60,60 m-43,0 a43,43 0 1,1 86,0 a43,43 0 1,1 -86,0"/>
+                <filter id="ink-distress" x="-10%" y="-10%" width="120%" height="120%">
+                  <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="n"/>
+                  <feDisplacementMap in="SourceGraphic" in2="n" scale="2.1" xChannelSelector="R" yChannelSelector="G"/>
+                </filter>
+              </defs>
+              <g filter="url(#ink-distress)">
+                <circle class="stamp-ring-outer" cx="60" cy="60" r="54"/>
+                <circle class="stamp-ring-inner" cx="60" cy="60" r="40"/>
+                <text class="stamp-arc-text"><textPath href="#stamp-arc" startOffset="1%">BLANK &#183; PAGE CLOSED &#183; BLANK &#183; PAGE CLOSED &#183;</textPath></text>
+                <text id="stamp-day" class="stamp-day" x="60" y="66"></text>
+                <text id="stamp-mon" class="stamp-mon" x="60" y="83"></text>
+              </g>
+            </svg>
           </div>
+          <div class="filed-stamp" id="filed-stamp" aria-hidden="true" hidden>
+            <span class="filed-text" id="filed-text"></span>
+            <span class="filed-date" id="filed-date"></span>
+          </div>
+          <div class="signature" id="signature" aria-hidden="true" hidden><span id="signature-name"></span></div>
 
           <button id="lamp-toggle" class="lamp-btn" type="button" aria-label="Toggle dusk" aria-pressed="false" title="Dusk">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -164,11 +184,15 @@
             <span class="save-status-dot" aria-hidden="true"></span>
             <span id="save-text">saved</span>
           </p>
-          <label class="today-divider" id="today-divider-wrap">
-            <span class="visually-hidden">File this page in a divider</span>
-            <select id="today-divider" aria-label="File this page in a divider"></select>
-          </label>
+          <div class="today-divider menu-wrap" id="today-divider-wrap">
+            <button id="today-divider-btn" class="menu-btn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="today-divider-menu">
+              <span id="today-divider-label">no divider</span>
+              <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div id="today-divider-menu" class="menu-pop" role="listbox" aria-label="File this page in a divider" hidden></div>
+          </div>
           <button id="discard-day" class="link-btn discard-btn" type="button" hidden>discard page</button>
+          <button id="image-btn" class="link-btn" type="button" hidden title="Download this page as an image">image</button>
           <button id="close-day" class="close-day" type="button" hidden>
             done for today →
           </button>
@@ -206,14 +230,11 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
             <input id="history-search" type="search" placeholder="Search pages" autocomplete="off" />
           </label>
-          <label class="print-size">
-            <span class="visually-hidden">PDF page size</span>
-            <select id="print-size" aria-label="PDF page size">
-              <option value="A4" selected>A4</option>
-              <option value="Letter">US Letter</option>
-              <option value="A5">A5</option>
-            </select>
-          </label>
+          <div class="seg-row print-seg" id="print-size-seg" role="radiogroup" aria-label="PDF page size">
+            <button type="button" data-size="A4" role="radio" aria-checked="true">A4</button>
+            <button type="button" data-size="Letter" role="radio" aria-checked="false">Letter</button>
+            <button type="button" data-size="A5" role="radio" aria-checked="false">A5</button>
+          </div>
         </div>
         <div class="backup-row">
           <button id="backup-btn" class="outline-btn" type="button" title="Download a full backup of every page and setting">
@@ -283,6 +304,13 @@
     </section>
 
     <section class="studio-section">
+      <h3>Signature</h3>
+      <label class="sig-label"><span class="visually-hidden">Your signature name</span><input id="sig-name" class="sig-input" type="text" maxlength="24" placeholder="Sign your pages" autocomplete="off" /></label>
+      <div class="set-row"><span>Hand</span><div id="set-sig-font" class="seg-row" role="radiogroup" aria-label="Signature hand"></div></div>
+      <p class="studio-note">Your signature sits beside the date seal on every closed page — including the downloaded image.</p>
+    </section>
+
+    <section class="studio-section">
       <h3>Dusk <span id="set-dusk-state" class="studio-value"></span></h3>
       <div class="set-row toggle-row"><span>Focus on this paragraph</span><button id="set-dusk" class="switch" type="button" role="switch" aria-checked="false"><span class="switch-knob"></span></button></div>
       <p class="studio-note">Dusk dims the sheet and quietens every paragraph but the one you are writing. Hold the capsule to toggle it.</p>
@@ -291,6 +319,7 @@
     <section class="studio-section">
       <h3>Sound</h3>
       <div class="set-row"><span>Typebar voice</span><div id="set-sound-style" class="seg-row" role="radiogroup" aria-label="Typebar sound style"></div></div>
+      <div class="set-row toggle-row"><span>Typewriter keys <small class="row-note">(phones)</small></span><button id="set-typekeys" class="switch" type="button" role="switch" aria-checked="false"><span class="switch-knob"></span></button></div>
       <p class="studio-note">Sound itself lives in the top bar. These voices only change how the strikes land.</p>
     </section>
 
@@ -302,6 +331,45 @@
 
     <p class="studio-foot">Settings live on this device, and travel with each page you write.</p>
   </aside>
+
+  <div id="type-keys" class="type-keys" aria-label="Typewriter keys" hidden></div>
+
+  <div id="stamp-backdrop" class="studio-backdrop" hidden></div>
+  <section id="stamp-prompt" class="stamp-prompt" role="dialog" aria-modal="true" aria-labelledby="stamp-prompt-title" hidden>
+    <h3 id="stamp-prompt-title">Stamp this page?</h3>
+    <p class="stamp-sub">Press a seal into the foot of the sheet before you close the day.</p>
+    <div class="stamp-preview" id="stamp-preview" aria-hidden="true"></div>
+    <div class="set-row"><span>Stamp</span>
+      <div class="seg-row" id="stamp-style-seg" role="radiogroup" aria-label="Stamp style">
+        <button type="button" data-stamp-style="seal" role="radio" aria-checked="true">Seal</button>
+        <button type="button" data-stamp-style="filed" role="radio" aria-checked="false">Filed</button>
+        <button type="button" data-stamp-style="signed" role="radio" aria-checked="false">Signed</button>
+      </div>
+    </div>
+    <div class="set-row"><span>Ink</span>
+      <div class="seg-row" id="stamp-ink-seg" role="radiogroup" aria-label="Stamp ink">
+        <button type="button" data-stamp-ink="inkblue" role="radio" aria-checked="true">Ink blue</button>
+        <button type="button" data-stamp-ink="cardinal" role="radio" aria-checked="false">Cardinal</button>
+        <button type="button" data-stamp-ink="sepia" role="radio" aria-checked="false">Sepia</button>
+      </div>
+    </div>
+    <label class="stamp-field"><span>Stamp text</span><input id="stamp-text" type="text" maxlength="24" placeholder="A name, a divider, a word…" autocomplete="off" /></label>
+    <div class="stamp-actions">
+      <button id="stamp-cancel" class="link-btn" type="button">keep writing</button>
+      <button id="stamp-skip" class="link-btn" type="button">close without</button>
+      <button id="stamp-apply" class="outline-btn" type="button">Stamp it</button>
+    </div>
+  </section>
+
+  <div id="confirm-backdrop" class="studio-backdrop confirm-backdrop" hidden></div>
+  <div id="confirm-dialog" class="confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" hidden>
+    <h3 id="confirm-title">Blank</h3>
+    <p id="confirm-message"></p>
+    <div class="confirm-actions">
+      <button id="confirm-cancel" class="link-btn" type="button">cancel</button>
+      <button id="confirm-ok" class="outline-btn" type="button">restore</button>
+    </div>
+  </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
