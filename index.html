@@ -20,7 +20,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;1,9..144,300;1,9..144,400&family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;1,6..72,300;1,6..72,400&family=JetBrains+Mono:wght@300;400&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;1,9..144,300;1,9..144,400&family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;1,6..72,300;1,6..72,400&family=JetBrains+Mono:wght@300;400&family=Special+Elite&family=Courier+Prime:ital,wght@0,400;0,700;1,400&display=swap"
     rel="stylesheet"
   />
 
@@ -61,6 +61,7 @@
 
       <nav class="topbar-nav" aria-label="App">
         <button id="nav-toggle" class="link-btn" type="button">earlier pages</button>
+        <button id="studio-toggle" class="link-btn studio-btn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="studio">studio</button>
         <button
           id="sound-toggle"
           class="icon-btn"
@@ -105,7 +106,14 @@
           <p id="greeting-date" class="greeting-date"></p>
         </header>
 
-        <article id="page" class="page">
+        <article id="page" class="page" data-paper="cream" data-font="typewriter" data-curve="flat" data-ink="fresh" data-margin="normal">
+          <div class="sheet-count" id="sheet-count" aria-hidden="true">0 / 3 000</div>
+          <div class="sheet-mark" id="sheet-mark" aria-hidden="true">
+            <span class="mark-text" id="sheet-mark-text">blank.</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="8" r="3.2"/><circle cx="7.5" cy="12.5" r="3.2"/><circle cx="16.5" cy="12.5" r="3.2"/><path d="M12 15v6"/></svg>
+          </div>
+          <div class="garden-edge garden-left" aria-hidden="true"></div>
+          <div class="garden-edge garden-right" aria-hidden="true"></div>
           <div id="empty" class="empty" aria-hidden="true">
             <p class="empty-title">A fresh page.</p>
             <p class="empty-hint">begin whenever you're ready</p>
@@ -121,6 +129,29 @@
             aria-multiline="true"
             aria-label="Today's page"
           ></div>
+
+          <div id="lamp-dim" class="lamp-dim" aria-hidden="true"></div>
+          <div id="lamp-beam" class="lamp-beam" aria-hidden="true"></div>
+
+          <div id="rail" class="rail" aria-hidden="true">
+            <div class="rail-charms" id="rail-charms" aria-hidden="true"></div>
+            <div id="capsule" class="capsule shape-classic" title="Press and hold for lamplight">
+              <div class="capsule-inner" id="capsule-inner">
+                <span class="hammer"><span class="hammer-head"></span></span>
+                <span class="capsule-body">
+                  <span class="ribbon-window"></span>
+                  <span class="capsule-dots"><i></i><i></i><i></i></span>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <button id="lamp-toggle" class="lamp-btn" type="button" aria-label="Toggle lamp" aria-pressed="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+              <path d="M9 18h6M10 21h4"/>
+              <path d="M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1.1 2h5c.1-.8.5-1.5 1.1-2A6 6 0 0 0 12 3z"/>
+            </svg>
+          </button>
         </article>
 
         <div class="save-row">
@@ -128,6 +159,11 @@
             <span class="save-status-dot" aria-hidden="true"></span>
             <span id="save-text">saved</span>
           </p>
+          <label class="today-divider" id="today-divider-wrap">
+            <span class="visually-hidden">File this page in a divider</span>
+            <select id="today-divider" aria-label="File this page in a divider"></select>
+          </label>
+          <button id="discard-day" class="link-btn discard-btn" type="button" hidden>discard page</button>
           <button id="close-day" class="close-day" type="button" hidden>
             done for today →
           </button>
@@ -159,10 +195,152 @@
             </button>
           </div>
         </header>
+        <div class="history-tools">
+          <label class="history-search">
+            <span class="visually-hidden">Search earlier pages</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input id="history-search" type="search" placeholder="Search pages" autocomplete="off" />
+          </label>
+          <label class="print-size">
+            <span class="visually-hidden">PDF page size</span>
+            <select id="print-size" aria-label="PDF page size">
+              <option value="A4" selected>A4</option>
+              <option value="Letter">US Letter</option>
+              <option value="A5">A5</option>
+            </select>
+          </label>
+        </div>
+        <div class="backup-row">
+          <button id="backup-btn" class="outline-btn" type="button" title="Download a full backup of every page and setting">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
+            backup
+          </button>
+          <button id="restore-btn" class="outline-btn" type="button" title="Restore from a backup file">restore</button>
+          <input id="restore-file" type="file" accept="application/json,.json" class="visually-hidden" aria-label="Choose a backup file to restore" />
+        </div>
+        <div id="divider-bar" class="divider-bar"></div>
         <div id="history-list" class="history-list"></div>
+        <div id="trash-wrap" hidden>
+          <h2 class="trash-title">Recently deleted</h2>
+          <div id="trash-list" class="history-list"></div>
+        </div>
       </section>
     </main>
   </div>
+
+  <div id="studio-backdrop" class="studio-backdrop" hidden></div>
+  <aside id="studio" class="studio" role="dialog" aria-modal="false" aria-labelledby="studio-title" hidden>
+    <header class="studio-head">
+      <h2 id="studio-title">Capsule &amp; rail</h2>
+      <button id="studio-close" class="link-btn" type="button">Done</button>
+    </header>
+    <p class="studio-sub">Your capsule. Your finish.<br />A little character.</p>
+
+    <label class="studio-search">
+      <span class="visually-hidden">Find a setting</span>
+      <input id="studio-search" type="search" placeholder="Find a setting…" autocomplete="off" />
+    </label>
+
+    <div class="studio-preview" id="studio-preview" data-preview="day" aria-hidden="true">
+      <div class="rail rail-static">
+        <div id="preview-capsule" class="capsule shape-classic">
+          <div class="capsule-inner">
+            <span class="hammer"><span class="hammer-head"></span></span>
+            <span class="capsule-body">
+              <span class="ribbon-window"></span>
+              <span class="capsule-dots"><i></i><i></i><i></i></span>
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="preview-toggle" role="group" aria-label="Studio preview">
+      <button id="preview-day" type="button" aria-pressed="true">Preview: Day</button>
+      <button id="preview-night" type="button" aria-pressed="false">Preview: Night</button>
+    </div>
+    <p class="studio-note">Changes the sample only.</p>
+
+    <section class="studio-section" id="studio-capsule">
+      <h3>Shape</h3>
+      <div id="set-shape" class="shape-grid" role="radiogroup" aria-label="Capsule shape"></div>
+    </section>
+
+    <section class="studio-section">
+      <h3>Rail finish</h3>
+      <div class="set-row"><span>Finish</span><div id="set-rail-finish" class="seg-row" role="radiogroup" aria-label="Rail finish"></div></div>
+      <div class="set-row"><span>Rail ends</span><div id="set-rail-ends" class="seg-row" role="radiogroup" aria-label="Rail ends"></div></div>
+    </section>
+
+    <section class="studio-section">
+      <h3>Charms &amp; pegboard</h3>
+      <div id="set-charms" class="pegboard" aria-label="Charms"></div>
+      <div class="set-row"><span>Chains &amp; cords</span><div id="set-charm-link" class="seg-row" role="radiogroup" aria-label="Charm chain or cord"></div></div>
+    </section>
+
+    <section class="studio-section">
+      <h3>Capsule colour <span id="set-colour-name" class="studio-value"></span></h3>
+      <div id="set-colour" class="swatches" role="radiogroup" aria-label="Capsule colour"></div>
+    </section>
+
+    <section class="studio-section" id="studio-paper">
+      <h3>Paper</h3>
+      <div id="set-paper" class="swatches paper-swatches" role="radiogroup" aria-label="Paper"></div>
+      <div class="set-row"><span>Typeface</span><div id="set-font" class="seg-row" role="radiogroup" aria-label="Typeface"></div></div>
+      <div class="set-row"><span>Sheet</span><div id="set-curve" class="seg-row" role="radiogroup" aria-label="Sheet shape"></div></div>
+      <div class="set-row"><span>Margins</span><div id="set-margin" class="seg-row" role="radiogroup" aria-label="Margins"></div></div>
+      <div class="set-row toggle-row"><span>Garden edge</span><button id="set-garden" class="switch" type="button" role="switch" aria-checked="false"><span class="switch-knob"></span></button></div>
+      <div class="set-row"><span>Garden</span><div id="set-garden-style" class="seg-row" role="radiogroup" aria-label="Garden style"></div></div>
+      <div class="set-row"><span>Painted margin</span><div id="set-painted" class="seg-row" role="radiogroup" aria-label="Painted margin"></div></div>
+      <div class="set-row"><span>Paper mark</span><div id="set-mark" class="seg-row" role="radiogroup" aria-label="Paper mark"></div></div>
+      <label class="set-slider"><span>Type size <output id="out-typesize"></output></span><input id="set-typesize" type="range" min="15" max="22" step="0.5" /></label>
+    </section>
+
+    <section class="studio-section" id="studio-ink">
+      <h3>Ink</h3>
+      <div id="set-ink" class="seg-row seg-row-4" role="radiogroup" aria-label="Ink style"></div>
+      <label class="set-slider"><span>Ink darkness <output id="out-darkness"></output></span><input id="set-darkness" type="range" min="50" max="100" step="1" /></label>
+    </section>
+
+    <section class="studio-section">
+      <h3>Lamp <span id="set-lamp-state" class="studio-value"></span></h3>
+      <div id="lamp-controls">
+        <label class="set-slider"><span>Warmth <output id="out-warmth"></output></span><input id="set-warmth" type="range" min="0" max="100" step="1" /></label>
+        <label class="set-slider"><span>Intensity <output id="out-intensity"></output></span><input id="set-intensity" type="range" min="50" max="200" step="5" /></label>
+        <label class="set-slider"><span>Spread <output id="out-spread"></output></span><input id="set-spread" type="range" min="60" max="160" step="2" /></label>
+        <label class="set-slider"><span>Reach <output id="out-reach"></output></span><input id="set-reach" type="range" min="60" max="180" step="5" /></label>
+      </div>
+    </section>
+
+    <section class="studio-section">
+      <h3>Sound</h3>
+      <div class="set-row"><span>Typebar voice</span><div id="set-sound-style" class="seg-row" role="radiogroup" aria-label="Typebar sound style"></div></div>
+      <p class="studio-note">Sound itself lives in the top bar. These voices only change how the strikes land.</p>
+    </section>
+
+    <section class="studio-section">
+      <h3>Corrections</h3>
+      <div id="set-corrections" class="seg-row" role="radiogroup" aria-label="Corrections"></div>
+      <p class="studio-note">Crossed-out keeps the wrong letter struck through, like the real machine. Clean erase deletes as usual.</p>
+    </section>
+
+    <p class="studio-foot">Settings live on this device, and travel with each page you write.</p>
+  </aside>
+
+  <nav id="quickbar" class="quickbar" aria-label="Quick controls">
+    <button id="quick-paper" type="button" aria-label="Paper settings" title="Paper">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h4"/></svg>
+    </button>
+    <button id="quick-ribbon" type="button" aria-label="Ribbon, ink and capsule settings" title="Ribbon & ink">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h13a4 4 0 0 1 0 8H8"/><path d="M3 9v6M17 9l4 3-4 3"/></svg>
+    </button>
+    <button id="quick-lamp" type="button" aria-label="Toggle lamp" aria-pressed="false" title="Lamp">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1.1 2h5c.1-.8.5-1.5 1.1-2A6 6 0 0 0 12 3z"/></svg>
+    </button>
+    <button id="quick-sound" type="button" aria-label="Toggle sound" aria-pressed="false" title="Sound">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>
+    </button>
+  </nav>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
