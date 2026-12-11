@@ -537,7 +537,7 @@
       span.className = "mirror-caret";
       span.textContent = "\u200b";
       const kids = mirror.childNodes;
-      if (!kids.length) { mirror.appendChild(span); return { x: span.offsetLeft, y: span.offsetTop }; }
+      if (!kids.length) { mirror.appendChild(span); return this.spanPosition(span); }
       let start = 0;
       for (let i = 0; i < kids.length; i++) {
         const seg = kids[i];
@@ -545,11 +545,49 @@
         if (abs <= start + len || i === kids.length - 1) {
           const local = Math.min(len, Math.max(0, abs - start));
           this.insertSpanInSegment(seg, local, span);
-          return { x: span.offsetLeft, y: span.offsetTop };
+          return this.spanPosition(span);
         }
         start += len + 1;
       }
-      return { x: span.offsetLeft, y: span.offsetTop };
+      return this.spanPosition(span);
+    },
+    /* Caret position in mirror content coordinates. At a soft-wrap
+       boundary the zero-width span reports the END of the previous
+       line, while the real caret (and the following character) sit
+       at the START of the next — Home on a wrapped line stranded the
+       capsule at the right margin. When the next character in the
+       same block begins a lower line, its position is the caret's. */
+    spanPosition(span) {
+      const fallback = { x: span.offsetLeft, y: span.offsetTop };
+      try {
+        const mirror = this.mirror;
+        const spanRect = span.getBoundingClientRect();
+        const walker = document.createTreeWalker(mirror, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+        walker.currentNode = span;
+        let n;
+        while ((n = walker.nextNode())) {
+          if (span.contains(n)) continue;
+          if (n.nodeType === 1) {
+            if (n.tagName === "BR") return fallback;
+            if (n.parentNode === mirror) return fallback; /* next block begins */
+            continue; /* inline element: walk into it */
+          }
+          const text = n.nodeValue || "";
+          let idx = 0;
+          while (idx < text.length && text[idx] === " ") idx++;
+          if (idx >= text.length) continue;
+          const range = document.createRange();
+          range.setStart(n, idx);
+          range.setEnd(n, idx + 1);
+          const fr = range.getBoundingClientRect();
+          if (fr.top > spanRect.top + 2 && fr.left < spanRect.left) {
+            const mr = mirror.getBoundingClientRect();
+            return { x: fr.left - mr.left, y: fr.top - mr.top };
+          }
+          return fallback;
+        }
+      } catch {}
+      return fallback;
     },
     insertSpanInSegment(seg, local, span) {
       if (seg.nodeType === 3) {

@@ -113,7 +113,12 @@ diary machine**, and everything visible was re-decided on those terms:
   Home and line-start clicks land on the right line (plain
   concatenated indices cannot tell "end of previous line" from
   "start of the empty next one" — the bug that stranded the capsule
-  after Enter in the first build).
+  after Enter in the first build). The rail offset now parks even the
+  first line at the hammer (one leading of headroom, rail moved up to
+  match) so the carriage engages from the first character, and
+  soft-wrap boundaries resolve downstream — the following character's
+  line — so Home on a wrapped line lands at its start, not the
+  previous line's end.
 - **Tactile nostalgia, in small mechanics:** the hammer winds up on
   keydown before the letter lands, the ribbon window inches along
   with every strike, paper-feed ticks sound as lines roll through

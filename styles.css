@@ -969,12 +969,17 @@ html.arriving .page {
   100% { transform: scale(1) rotate(0deg); opacity: 0; filter: blur(0); }
 }
 
-/* fixed rail — paper moves, machine doesn't */
+/* fixed rail — paper moves, machine doesn't.
+   The offset parks the first line (one leading of headroom plus the
+   half-leading above its glyphs) exactly at the hammer at scroll 0,
+   so the carriage engages from the first character instead of
+   hanging below the opening lines. Keep in step with scrollToCaret:
+   want = wrapTop - leading - 26 must equal the first line's Y. */
 .rail-wrap {
   position: absolute; z-index: 8; pointer-events: none;
   left: calc(-1 * var(--sheet-pad-x));
   right: calc(-1 * var(--sheet-pad-x));
-  top: calc(var(--leading) * 4 + var(--leading) * 0.55 + 8px);
+  top: calc(var(--leading) * 2.5 - var(--type-size) * 0.5 + 26px);
   height: 0;
   transition: opacity 300ms ease;
 }
@@ -1101,19 +1106,22 @@ html.arriving .page {
   width: 17px; height: 3px; border-radius: 2px;
   background: #b03024;
 }
-/* the slug guide: one connected indicator from capsule to caret line.
-   Replaces the native caret (hidden once the machine is live) — a soft
-   ink column rising from the hammer head through the writing line,
-   breathing when idle, steady while typing. */
+/* the slug guide: the typewriter's cursor indicator, replacing the
+   native caret (hidden once the machine is live). One connected ink
+   column rises from the hammer head through the writing line and
+   follows the caret letter by letter; it spans the glyph height at
+   any type size, breathes gently when idle, and holds steady while
+   typing. */
 .slug-guide {
   position: absolute; left: 50%; bottom: calc(100% + 24px); z-index: 1;
-  width: 3px; height: 32px; transform: translateX(-50%);
-  border-radius: 2px;
-  background: linear-gradient(to top, color-mix(in srgb, var(--sheet-ink, #2b251d) 62%, transparent), color-mix(in srgb, var(--sheet-ink, #2b251d) 16%, transparent) 72%, transparent);
+  width: 3px; height: calc(var(--type-size, 1.13rem) + 12px); transform: translateX(-50%);
+  border-radius: 999px;
+  background: linear-gradient(to top, color-mix(in srgb, var(--sheet-ink, #2b251d) 88%, transparent) 0%, color-mix(in srgb, var(--sheet-ink, #2b251d) 72%, transparent) 55%, color-mix(in srgb, var(--sheet-ink, #2b251d) 38%, transparent) 88%, transparent 100%);
+  box-shadow: 0 0 5px color-mix(in srgb, var(--sheet-ink, #2b251d) 22%, transparent);
   pointer-events: none;
-  animation: slugBreathe 1.15s ease-in-out infinite alternate;
+  animation: slugBreathe 1.1s ease-in-out infinite alternate;
 }
-@keyframes slugBreathe { from { opacity: .45; } to { opacity: 1; } }
+@keyframes slugBreathe { from { opacity: .6; } to { opacity: 1; } }
 .capsule.typing .slug-guide { animation: none; opacity: 1; }
 body.machine-live .page .editor { caret-color: transparent; }
 .hammer.hit { animation: hammerHit 110ms ease-out; }
